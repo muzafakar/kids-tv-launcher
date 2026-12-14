@@ -93,7 +93,7 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TvVideo?>(null) }
     var deleting by remember { mutableStateOf<TvVideo?>(null) }
-    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Waktu, 1 = Video, 2 = Unduh
+    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Waktu, 1 = Video, 2 = Unduh, 3 = Remote
     val incomingTab by Incoming.tab.collectAsState()
     LaunchedEffect(incomingTab) { incomingTab?.let { tab = it; Incoming.tab.value = null } }
     var time by remember { mutableStateOf<TvScreenTime?>(null) }
@@ -209,7 +209,7 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg),
                 title = {
                     Column {
-                        Text(when (tab) { 0 -> "Waktu nonton"; 1 -> "Video anak"; else -> "Unduh video" }, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(when (tab) { 0 -> "Waktu nonton"; 1 -> "Video anak"; 2 -> "Unduh video"; else -> "Remote TV" }, fontWeight = FontWeight.Bold, color = Ink)
                         val t = time
                         val left = when {
                             t == null -> ""
@@ -250,6 +250,8 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                     icon = { Text("🎬", fontSize = 20.sp) }, label = { Text("Video") })
                 NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, colors = colors,
                     icon = { Text("⬇", fontSize = 20.sp) }, label = { Text("Unduh") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, colors = colors,
+                    icon = { Text("🎮", fontSize = 20.sp) }, label = { Text("Remote") })
             }
         },
         floatingActionButton = {
@@ -263,6 +265,10 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
             }
         },
     ) { pad ->
+        if (tab == 3) {
+            Box(Modifier.padding(pad)) { RemoteContent(tv = tv, toast = { toast(it) }) }
+            return@Scaffold
+        }
         if (tab == 2) {
             Box(Modifier.padding(pad)) { DownloadContent(tvInfo = info, toast = { toast(it) }) }
             return@Scaffold

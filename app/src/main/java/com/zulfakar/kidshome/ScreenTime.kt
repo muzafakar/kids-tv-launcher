@@ -103,6 +103,8 @@ object ScreenTime {
     private val EXEMPT = setOf(
         "com.android.tv.settings", "com.android.systemui", "android",
         "com.google.android.permissioncontroller", "com.google.android.packageinstaller",
+        // Shows the pairing code for the companion app's remote; nothing to watch there.
+        "com.google.android.tv.remote.service",
     )
 
     private val _state = MutableStateFlow<ScreenTimeState?>(null)

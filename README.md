@@ -38,6 +38,7 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 <img src="docs/screenshots/companion-time.png" alt="Companion app: today's watching time and controls" width="260">
 <img src="docs/screenshots/companion.png" alt="Companion app: storage, uploads and the TV's video list" width="260">
 <img src="docs/screenshots/companion-download.png" alt="Companion app: downloading a Creative Commons video from a link" width="260">
+<img src="docs/screenshots/companion-remote.png" alt="Companion app: the phone as a TV remote" width="260">
 </p>
 
 **⏳ Waktu tab** (watching time, live while the app is open):
@@ -61,6 +62,14 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 - Every download is **kept on the phone** (in the app's own folder, removed if you uninstall the app), so you can **send it to the TV later**, play it on the phone, or delete it.
 - Sites change often, so the app updates yt-dlp by itself about once a week; ⋮ → **Perbarui mesin unduh** does it now, and a failed download offers "Perbarui mesin & coba lagi".
 
+**🎮 Remote tab** (use the phone as the TV remote):
+- Round **D-pad** with **OK**, plus **Kembali** (Back), **Home** and **Bisu** (mute). Hold an arrow to keep moving.
+- **⏪ ⏯ ⏩** for VLC, YouTube and other players.
+- **Volume − / +**. On an HDMI stick the volume goes to the TV set, so no level is shown.
+- **⌨ Ketik di TV:** when a search box is selected on the TV, type on the phone's keyboard instead of the on-screen one.
+- It uses Android TV's built-in remote service (the same one the Google TV phone app uses), so it reacts like a real remote and doesn't need Kids Home or adb. First use: press **Tampilkan kode di TV**, then type the 6-character code the TV shows. The TV's certificate is remembered, so the phone only talks to that TV.
+- Time limits and prayer breaks still apply: apps opened with the remote get closed when watching isn't allowed.
+
 > Only download videos you're allowed to keep (your own, or ones whose licence or owner allows it, e.g. Creative Commons). Downloading may be against a site's terms of service. DRM-protected videos can't be downloaded.
 
 **Pairing**
@@ -68,7 +77,7 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 2. On the TV open 🔒 **Orang tua** → 📱 **HP orang tua**. A 6-digit code appears.
 3. Open the app on the phone, pick the TV from the list (or type its IP address), and enter the code.
 
-The TV page lists paired phones and has **Putuskan semua HP** to unpair them all. On the phone, ⋮ → *Ganti / putuskan TV* unpairs just that phone.
+The TV page lists paired phones and has **Putuskan semua HP** to unpair them all. On the phone, ⋮ → *Ganti / putuskan TV* unpairs just that phone (and forgets the remote pairing).
 
 > The connection is plain HTTP on your home network, protected by the pairing token but not encrypted. Fine at home; don't pair over public Wi-Fi.
 <br clear="right">
@@ -212,4 +221,4 @@ Release APKs are signed with the project's release key, stored as encrypted repo
 ## License
 Kids Home is free software under the [GNU General Public License v3.0](LICENSE).
 
-The companion app's download feature uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) (GPL-3.0) with Python and [FFmpeg](https://ffmpeg.org), and was inspired by [ytdlnis](https://github.com/deniscerri/ytdlnis) (GPL-3.0).
+The companion app's download feature uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) (GPL-3.0) with Python and [FFmpeg](https://ffmpeg.org), and was inspired by [ytdlnis](https://github.com/deniscerri/ytdlnis) (GPL-3.0). The remote follows the Android TV Remote protocol as documented by [androidtvremote2](https://github.com/tronikos/androidtvremote2) (Apache-2.0).

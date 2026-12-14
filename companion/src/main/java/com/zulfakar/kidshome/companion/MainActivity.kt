@@ -73,7 +73,10 @@ class MainActivity : ComponentActivity() {
                         onTvMoved = { TvStore.save(this, it); tv = it },
                         onForget = {
                             val old = tv
-                            if (old != null) lifecycleScope.launch { runCatching { TvApi(old).unpair() } }
+                            if (old != null) {
+                                lifecycleScope.launch { runCatching { TvApi(old).unpair() } }
+                                TvRemote.forget(this, old.id)
+                            }
                             TvStore.clear(this); tv = null
                         },
                     )

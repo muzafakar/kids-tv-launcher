@@ -2,6 +2,16 @@
 
 A clean, ad-free home screen for Android TV sticks (built and tested on a Mi TV Stick, Android 10), written in Kotlin with Jetpack Compose for TV.
 
+## Screenshots
+
+![Home screen: clock, weather, prayer times, video grid with watch progress, and a quote](docs/screenshots/home.png)
+
+| Prayer break | Parent controls | Quote screensaver |
+|---|---|---|
+| ![Prayer break lock screen](docs/screenshots/prayer-break.png) | ![Parent controls](docs/screenshots/parent.png) | ![Quote screensaver](docs/screenshots/screensaver.png) |
+
+<sub>Video thumbnails are blurred in the screenshot.</sub>
+
 ## Features
 - **Home screen:** clock and greeting, weather card (Open-Meteo), prayer-time strip (myQuran / Kemenag, Aladhan fallback), rotating bilingual quotes.
 - **Pinned apps:** parents choose which apps show as big tiles; the apps row can be hidden.

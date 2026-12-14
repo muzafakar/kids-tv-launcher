@@ -1,31 +1,37 @@
 package com.zulfakar.kidshome
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StopNowTest {
     private val min = 60_000L
 
-    private fun budgetMs(usedMs: Long, limitMin: Int) = (limitMin + UsageMath.stopBonusMin(usedMs, limitMin)) * min
-
-    @Test fun stopsPartWayThroughTheDay() {
-        assertEquals(-80, UsageMath.stopBonusMin(40 * min + 30_000, 120))
-        assertTrue(budgetMs(40 * min + 30_000, 120) <= 40 * min + 30_000)
+    private fun remainingAfterResume(usedMs: Long, limitMin: Int, addMin: Int): Long {
+        val budget = (limitMin + UsageMath.resumeBonusMin(usedMs, limitMin, addMin)) * min
+        return budget - usedMs
     }
 
-    @Test fun alreadyOverTheLimitKeepsItUp() {
-        assertEquals(10, UsageMath.stopBonusMin(130 * min, 120))
-        assertTrue(budgetMs(130 * min, 120) <= 130 * min)
+    @Test fun addingTimeAfterStopGivesThatMuchFromNow() {
+        assertEquals(15 * min, remainingAfterResume(40 * min, 120, 15))
+        assertTrue(remainingAfterResume(40 * min + 20_000, 120, 15) >= 15 * min)
+        assertTrue(remainingAfterResume(40 * min + 20_000, 120, 15) < 16 * min)
+    }
+
+    @Test fun worksWhenAlreadyOverTheLimit() {
+        assertEquals(15 * min, remainingAfterResume(24 * min, 15, 15))
     }
 
     @Test fun nothingWatchedYet() {
-        assertEquals(-120, UsageMath.stopBonusMin(0, 120))
-        assertEquals(0L, budgetMs(0, 120))
+        assertEquals(30 * min, remainingAfterResume(0, 120, 30))
     }
 
-    @Test fun addingTimeAfterStopGivesThatMuchMore() {
-        val used = 40 * min
-        assertEquals(15 * min, budgetMs(used, 120) + 15 * min - used)
+    @Test fun stopFlagMeansTimeUp() {
+        val s = ScreenTimeState(usedMs = 10 * min, budgetMs = 120 * min, foreground = null, hasUsagePermission = true, stopped = true)
+        assertTrue(s.timeUp)
+        assertTrue(s.blocked)
+        assertEquals(0L, s.remainingMs)
+        assertFalse(s.copy(stopped = false).timeUp)
     }
 }

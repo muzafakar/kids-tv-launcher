@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
+import android.util.Log
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -54,6 +55,7 @@ class ScreenTimeService : Service() {
             this, 1, n,
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
         )
+        instance = this
         main.post(tick)
         // LAN API for the companion phone app (manage videos from a parent's phone).
         server = CompanionServer(this).takeIf { it.startSafely() }
@@ -63,6 +65,7 @@ class ScreenTimeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         main.removeCallbacks(tick)
         CompanionPairing.stopAdvertising(this)
         runCatching { server?.stop() }
@@ -89,8 +92,11 @@ class ScreenTimeService : Service() {
         if (!ScreenTime.isCounted(this, fg)) return
 
         if (s.blocked) {
+            Log.d("KidsHome", "blocked: closing $fg (timeUp=${s.timeUp}, prayer=${s.prayerBreak})")
             pauseMedia()
             kickHome()
+            // Some players keep the sound going in the background; ask once more.
+            main.postDelayed({ pauseMedia() }, 1_000)
             return
         }
         val upcoming = s.upcomingPrayer
@@ -154,6 +160,14 @@ class ScreenTimeService : Service() {
     companion object {
         private const val CHANNEL = "screentime"
         const val SETTINGS_PKG = "com.android.tv.settings"
+
+        @Volatile private var instance: ScreenTimeService? = null
+
+        /** Re-checks right away (e.g. after the companion app changed the time), instead of on the next tick. */
+        fun checkNow() {
+            val svc = instance ?: return
+            svc.main.post { runCatching { svc.check() } }
+        }
 
         fun start(ctx: Context) {
             runCatching {

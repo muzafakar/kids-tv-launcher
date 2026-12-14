@@ -158,11 +158,12 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
     }
 
     /** Sends a screen-time change and shows the TV's new state right away. */
-    fun timeAction(okMessage: String, block: suspend () -> TvScreenTime) = scope.launch {
+    fun timeAction(message: (TvScreenTime) -> String, block: suspend () -> TvScreenTime) = scope.launch {
         try {
-            time = block()
+            val t = block()
+            time = t
             timeProblem = null
-            toast(okMessage)
+            toast(message(t))
         } catch (e: TvException) {
             if (e.status == 401) unpaired = true else toast(e.message ?: "Gagal")
         } catch (e: IOException) {
@@ -257,10 +258,10 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
             ) {
                 TimeContent(
                     st = time, problem = timeProblem,
-                    onAddTime = { m -> timeAction("Ditambah $m menit") { api.addTime(m) } },
-                    onSetLimit = { m -> timeAction("Batas harian: ${TvApi.formatMinutes(m * 60_000L)}") { api.setLimit(m) } },
-                    onStop = { timeAction("TV dihentikan ⏹") { api.stopNow() } },
-                    onSkipPrayer = { timeAction("Boleh nonton lagi") { api.skipPrayer() } },
+                    onAddTime = { m -> timeAction({ "Ditambah $m menit · sisa ${TvApi.formatMinutes(it.remainingMs)}" }) { api.addTime(m) } },
+                    onSetLimit = { m -> timeAction({ "Batas harian: ${TvApi.formatMinutes(m * 60_000L)} · sisa ${TvApi.formatMinutes(it.remainingMs)}" }) { api.setLimit(m) } },
+                    onStop = { timeAction({ if (it.timeUp) "TV dihentikan ⏹" else "TV belum berhenti, coba lagi" }) { api.stopNow() } },
+                    onSkipPrayer = { timeAction({ "Boleh nonton lagi" }) { api.skipPrayer() } },
                 )
             }
             return@Scaffold

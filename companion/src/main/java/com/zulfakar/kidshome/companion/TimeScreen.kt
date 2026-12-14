@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 
 private val Warn = Color(0xFFE0A100)
 private val Red = Color(0xFFD1495B)
@@ -69,16 +67,7 @@ fun TimeContent(
         }
         item { StatusCard(st) }
         item { PrayerCard(st, onSkipPrayer) }
-        item {
-            Section("Tambah waktu hari ini") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(15, 30, 60).forEach { m ->
-                        FilledTonalButton(onClick = { onAddTime(m) }, modifier = Modifier.weight(1f)) { Text("+$m menit") }
-                    }
-                }
-                if (st.bonusMin > 0) Text("Sudah ditambah ${st.bonusMin} menit hari ini", fontSize = 13.sp, color = InkSoft)
-            }
-        }
+        item { AddTimeCard(st, onAddTime) }
         item { LimitCard(st, onSetLimit) }
         item {
             Button(
@@ -110,9 +99,12 @@ private fun StatusCard(st: TvScreenTime) {
     val accent = when { st.timeUp -> Red; low -> Warn; else -> Mint }
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (st.timeUp) "Waktu nonton habis" else "Sisa waktu nonton", color = InkSoft, fontSize = 14.sp)
             Text(
-                if (st.timeUp) "⛔ Habis" else "⏳ ${TvApi.formatMinutes(st.remainingMs)}",
+                when { st.stopped -> "Dihentikan oleh orang tua"; st.timeUp -> "Waktu nonton habis"; else -> "Sisa waktu nonton" },
+                color = InkSoft, fontSize = 14.sp,
+            )
+            Text(
+                if (st.stopped) "⛔ Dihentikan" else if (st.timeUp) "⛔ Habis" else "⏳ ${TvApi.formatMinutes(st.remainingMs)}",
                 color = accent, fontSize = 30.sp, fontWeight = FontWeight.Bold,
             )
             LinearProgressIndicator(
@@ -122,10 +114,12 @@ private fun StatusCard(st: TvScreenTime) {
             )
             val extra = when {
                 st.bonusMin > 0 -> " (+${st.bonusMin} menit tambahan)"
+                st.bonusMin < 0 -> " (${st.bonusMin} menit)"
                 else -> ""
             }
             Text("Dipakai ${TvApi.formatMinutes(st.usedMs)} dari batas ${TvApi.formatMinutes(st.limitMin * 60_000L)}$extra",
                 fontSize = 14.sp, color = Ink)
+            if (st.stopped) Text("Tambah waktu di bawah untuk mengizinkan nonton lagi.", fontSize = 13.sp, color = InkSoft)
             if (!st.hasUsagePermission) {
                 Text("TV belum punya izin akses penggunaan, jadi waktu nonton tidak dihitung. Lihat README: Device setup langkah 5.",
                     fontSize = 13.sp, color = Red)
@@ -156,16 +150,44 @@ private fun PrayerCard(st: TvScreenTime, onSkip: () -> Unit) {
     }
 }
 
+/** Taps add up here; nothing reaches the TV until the parent confirms. */
 @Composable
-private fun LimitCard(st: TvScreenTime, onSetLimit: (Int) -> Unit) {
-    // Taps change the number at once; the TV gets one request after the taps stop.
-    var pending by remember(st.limitMin) { mutableStateOf(st.limitMin) }
-    LaunchedEffect(pending) {
-        if (pending != st.limitMin) {
-            delay(800)
-            onSetLimit(pending)
+private fun AddTimeCard(st: TvScreenTime, onAddTime: (Int) -> Unit) {
+    var pending by remember { mutableStateOf(0) }
+    Section("Tambah waktu hari ini") {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(15, 30, 60).forEach { m ->
+                FilledTonalButton(onClick = { pending = (pending + m).coerceAtMost(180) }, modifier = Modifier.weight(1f)) {
+                    Text("+$m menit")
+                }
+            }
+        }
+        if (pending > 0) {
+            Text("Akan ditambah: ${TvApi.formatMinutes(pending * 60_000L)}", fontWeight = FontWeight.SemiBold, color = Ink)
+            ConfirmRow(
+                confirm = "Tambahkan",
+                onCancel = { pending = 0 },
+                onConfirm = { onAddTime(pending); pending = 0 },
+            )
+        } else if (st.bonusMin > 0) {
+            Text("Sudah ditambah ${st.bonusMin} menit hari ini", fontSize = 13.sp, color = InkSoft)
         }
     }
+}
+
+@Composable
+private fun ConfirmRow(confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text("Batal") }
+        Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text(confirm) }
+    }
+}
+
+@Composable
+private fun LimitCard(st: TvScreenTime, onSetLimit: (Int) -> Unit) {
+    // − / + only change the number here; "Simpan" sends it to the TV.
+    var pending by remember(st.limitMin) { mutableStateOf(st.limitMin) }
     Section("Batas harian") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { pending = (pending - st.stepMin).coerceAtLeast(st.minLimitMin) },
@@ -177,7 +199,11 @@ private fun LimitCard(st: TvScreenTime, onSetLimit: (Int) -> Unit) {
             OutlinedButton(onClick = { pending = (pending + st.stepMin).coerceAtMost(st.maxLimitMin) },
                 enabled = pending < st.maxLimitMin) { Text("+", fontSize = 20.sp) }
         }
-        Text("Berlaku setiap hari. Tambahan waktu hari ini terpisah.", fontSize = 13.sp, color = InkSoft)
+        if (pending != st.limitMin) {
+            ConfirmRow(confirm = "Simpan", onCancel = { pending = st.limitMin }, onConfirm = { onSetLimit(pending) })
+        } else {
+            Text("Berlaku setiap hari. Tambahan waktu hari ini terpisah.", fontSize = 13.sp, color = InkSoft)
+        }
     }
 }
 

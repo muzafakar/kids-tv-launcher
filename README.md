@@ -41,10 +41,10 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 
 **⏳ Waktu tab** (watching time, live while the app is open):
 - See time used and left today, the daily limit and any extra time, plus the running prayer break or the next prayer.
-- **Add extra time** today (+15 / +30 / +60 minutes); it unlocks the TV if time was up.
-- **Change the daily limit** (15 minutes to 6 hours).
+- **Add extra time** today: tap +15 / +30 / +60 to build up the amount, then press **Tambahkan** to send it. It unlocks the TV if time was up.
+- **Change the daily limit** (15 minutes to 6 hours): adjust with − / +, then press **Simpan**.
 - **Izinkan nonton sekarang:** skip the prayer break that is running now.
-- **Hentikan sekarang:** end watching right away; the TV closes the video and shows the time-up screen until you add time or tomorrow.
+- **Hentikan sekarang:** end watching right away (the TV reacts within a second); it stays stopped until you add time or until midnight.
 
 **🎬 Video tab:**
 - **Add videos:** pick one or more videos on the phone; they upload to the TV's `Movies` folder in the background with a progress notification. Videos that won't fit are refused up front (the TV keeps 300 MB free).

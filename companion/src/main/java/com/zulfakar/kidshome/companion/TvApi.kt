@@ -52,7 +52,7 @@ data class TvVideo(
 data class TvScreenTime(
     val usedMs: Long, val budgetMs: Long, val remainingMs: Long,
     val limitMin: Int, val bonusMin: Int, val minLimitMin: Int, val maxLimitMin: Int, val stepMin: Int,
-    val timeUp: Boolean, val hasUsagePermission: Boolean,
+    val timeUp: Boolean, val stopped: Boolean, val hasUsagePermission: Boolean,
     val prayerBreak: String?, val prayerBreakEndsAt: String?,
     val nextPrayer: String?, val nextPrayerAt: String?,
 ) {
@@ -63,7 +63,7 @@ data class TvScreenTime(
             return TvScreenTime(
                 o.optLong("usedMs"), o.optLong("budgetMs"), o.optLong("remainingMs"),
                 o.optInt("limitMin"), o.optInt("bonusMin"), o.optInt("minLimitMin", 15), o.optInt("maxLimitMin", 360),
-                o.optInt("stepMin", 15), o.optBoolean("timeUp"), o.optBoolean("hasUsagePermission", true),
+                o.optInt("stepMin", 15), o.optBoolean("timeUp"), o.optBoolean("stopped"), o.optBoolean("hasUsagePermission", true),
                 pb?.optString("name"), pb?.optString("endsAt")?.take(5),
                 np?.optString("name"), np?.optString("at")?.take(5),
             )

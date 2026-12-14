@@ -32,13 +32,12 @@ object UsageMath {
      * Events may start before [dayStart] (so an app already open at midnight is seen); time before it is clipped.
      */
     /**
-     * Extra minutes for today that make the budget equal the time already used,
-     * so watching stops now ("stop now" from the companion app). Can be negative.
+     * Today's extra minutes when a parent adds [addMin] after "stop now":
+     * the kid gets [addMin] minutes from now, whatever the limit and the time already used.
      */
-    fun stopBonusMin(usedMs: Long, limitMin: Int): Int {
-        // Round down, so the budget is never above the time used and the lock starts at once.
-        val usedMin = (usedMs.coerceAtLeast(0) / 60_000).toInt()
-        return usedMin - limitMin
+    fun resumeBonusMin(usedMs: Long, limitMin: Int, addMin: Int): Int {
+        val usedMin = ((usedMs.coerceAtLeast(0) + 59_999) / 60_000).toInt() // round up: never less than addMin
+        return usedMin - limitMin + addMin
     }
 
     fun sum(events: List<UsageRecord>, dayStart: Long, now: Long, counted: (String) -> Boolean): UsageResult {
@@ -86,9 +85,11 @@ data class ScreenTimeState(
     val prayerBreakEndsAt: LocalDateTime? = null,
     /** The next prayer and when it starts (today only), for the pre-prayer warning. */
     val upcomingPrayer: Pair<Prayer, LocalDateTime>? = null,
+    /** A parent pressed "stop now" today; lifted by adding time. */
+    val stopped: Boolean = false,
 ) {
-    val remainingMs: Long get() = (budgetMs - usedMs).coerceAtLeast(0)
-    val timeUp: Boolean get() = hasUsagePermission && usedMs >= budgetMs
+    val remainingMs: Long get() = if (stopped) 0 else (budgetMs - usedMs).coerceAtLeast(0)
+    val timeUp: Boolean get() = stopped || (hasUsagePermission && usedMs >= budgetMs)
 
     /** Watching is not allowed right now: daily time used up, or a prayer break. */
     val blocked: Boolean get() = timeUp || prayerBreak != null
@@ -128,6 +129,7 @@ object ScreenTime {
         val s = ScreenTimeState(
             usage.usedMs, budgetMs(ctx, today), usage.foreground, perm,
             prayerBreak = breakPrayer, prayerBreakEndsAt = breakEnds, upcomingPrayer = upcoming,
+            stopped = prefs(ctx).getString("stoppedDate", null) == today.toString(),
         )
         _state.value = s
         return s
@@ -159,8 +161,17 @@ object ScreenTime {
 
     fun addBonus(ctx: Context, min: Int) {
         val today = LocalDate.now(zone)
-        val current = bonusMinToday(ctx, today)
-        prefs(ctx).edit().putString("bonusDate", today.toString()).putInt("bonusMin", current + min).apply()
+        val p = prefs(ctx)
+        if (p.getString("stoppedDate", null) == today.toString()) {
+            // After "stop now": give exactly [min] minutes from now, and lift the stop.
+            val used = refresh(ctx).usedMs
+            p.edit().remove("stoppedDate").apply()
+            setBonusToday(ctx, UsageMath.resumeBonusMin(used, dailyLimitMin(ctx), min))
+            return
+        }
+        // Negative extra time (left by older versions of "stop now") would swallow the added minutes.
+        val current = bonusMinToday(ctx, today).coerceAtLeast(0)
+        p.edit().putString("bonusDate", today.toString()).putInt("bonusMin", current + min).apply()
     }
 
     /** Sets today's extra time to an exact value (may be negative). */
@@ -168,10 +179,9 @@ object ScreenTime {
         prefs(ctx).edit().putString("bonusDate", LocalDate.now(zone).toString()).putInt("bonusMin", min).apply()
     }
 
-    /** Ends today's watching now: the budget becomes the minutes already used. Adding time afterwards works as usual. */
+    /** Ends today's watching now, until a parent adds time (or midnight). Limit changes don't lift it. */
     fun stopNow(ctx: Context): ScreenTimeState {
-        val s = refresh(ctx)
-        setBonusToday(ctx, UsageMath.stopBonusMin(s.usedMs, dailyLimitMin(ctx)))
+        prefs(ctx).edit().putString("stoppedDate", LocalDate.now(zone).toString()).apply()
         return refresh(ctx)
     }
 

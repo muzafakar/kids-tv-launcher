@@ -57,19 +57,19 @@ class CompanionServer(context: Context) : NanoHTTPD(Config.COMPANION_PORT) {
             s.method == Method.POST && path == "/api/screentime/limit" -> {
                 val min = s.parameters["min"]?.firstOrNull()?.toIntOrNull() ?: return error(Response.Status.BAD_REQUEST, "Angka menit tidak valid")
                 ScreenTime.setDailyLimitMin(ctx, min)
-                json(screenTime(ScreenTime.refresh(ctx)))
+                changed("limit=$min")
             }
             s.method == Method.POST && path == "/api/screentime/bonus" -> {
                 val min = s.parameters["min"]?.firstOrNull()?.toIntOrNull()?.takeIf { it in -180..180 && it != 0 }
                     ?: return error(Response.Status.BAD_REQUEST, "Angka menit tidak valid")
                 ScreenTime.addBonus(ctx, min)
-                json(screenTime(ScreenTime.refresh(ctx)))
+                changed("bonus+=$min")
             }
-            s.method == Method.POST && path == "/api/screentime/stop" -> json(screenTime(ScreenTime.stopNow(ctx)))
+            s.method == Method.POST && path == "/api/screentime/stop" -> { ScreenTime.stopNow(ctx); changed("stop") }
             s.method == Method.POST && path == "/api/screentime/skip-prayer" -> {
                 if (ScreenTime.refresh(ctx).prayerBreak == null) return error(Response.Status.CONFLICT, "Tidak sedang istirahat sholat")
                 ScreenTime.skipCurrentPrayerBreak(ctx)
-                json(screenTime(ScreenTime.refresh(ctx)))
+                changed("skip-prayer")
             }
             s.method == Method.POST && path == "/api/unpair" -> { CompanionPairing.forget(ctx, s.headers["authorization"]); json(JSONObject().put("ok", true)) }
             else -> error(Response.Status.NOT_FOUND, "Tidak ditemukan")
@@ -89,6 +89,14 @@ class CompanionServer(context: Context) : NanoHTTPD(Config.COMPANION_PORT) {
         return json(hello().put("token", token))
     }
 
+    /** After a time change from the phone: let the TV act on it now, and answer with the new state. */
+    private fun changed(what: String): Response {
+        val st = ScreenTime.refresh(ctx)
+        Log.d(TAG, "screentime $what: used=${st.usedMs / 60_000}m budget=${st.budgetMs / 60_000}m blocked=${st.blocked}")
+        ScreenTimeService.checkNow()
+        return json(screenTime(st))
+    }
+
     private fun screenTime(st: ScreenTimeState): JSONObject = JSONObject()
         .put("usedMs", st.usedMs)
         .put("budgetMs", st.budgetMs)
@@ -99,6 +107,7 @@ class CompanionServer(context: Context) : NanoHTTPD(Config.COMPANION_PORT) {
         .put("maxLimitMin", Config.MAX_LIMIT_MIN)
         .put("stepMin", Config.LIMIT_STEP_MIN)
         .put("timeUp", st.timeUp)
+        .put("stopped", st.stopped)
         .put("hasUsagePermission", st.hasUsagePermission)
         .put("prayerBreak", st.prayerBreak?.let { p ->
             JSONObject().put("name", p.label).put("endsAt", st.prayerBreakEndsAt?.toLocalTime()?.toString() ?: "")

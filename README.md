@@ -32,10 +32,21 @@ To update later, repeat steps 2–3: the new version installs over the old one a
 <sub>Video thumbnails are blurred in the screenshot.</sub>
 
 ## Companion app (HP orang tua)
-Manage the kids' videos on the TV from an Android phone on the **same home Wi-Fi**. No cloud, no account: the phone talks straight to the TV.
+Manage the kids' watching time and videos on the TV from an Android phone on the **same home Wi-Fi**. No cloud, no account: the phone talks straight to the TV.
 
-<img src="docs/screenshots/companion.png" alt="Companion app: storage, uploads and the TV's video list" width="300" align="right">
+<p align="right">
+<img src="docs/screenshots/companion-time.png" alt="Companion app: today's watching time and controls" width="260">
+<img src="docs/screenshots/companion.png" alt="Companion app: storage, uploads and the TV's video list" width="260">
+</p>
 
+**⏳ Waktu tab** (watching time, live while the app is open):
+- See time used and left today, the daily limit and any extra time, plus the running prayer break or the next prayer.
+- **Add extra time** today (+15 / +30 / +60 minutes); it unlocks the TV if time was up.
+- **Change the daily limit** (15 minutes to 6 hours).
+- **Izinkan nonton sekarang:** skip the prayer break that is running now.
+- **Hentikan sekarang:** end watching right away; the TV closes the video and shows the time-up screen until you add time or tomorrow.
+
+**🎬 Video tab:**
 - **Add videos:** pick one or more videos on the phone; they upload to the TV's `Movies` folder in the background with a progress notification. Videos that won't fit are refused up front (the TV keeps 300 MB free).
 - **See storage left** on the TV.
 - **Rename**, **delete** and **reset watch progress** of any video.
@@ -60,7 +71,7 @@ The TV page lists paired phones and has **Putuskan semua HP** to unpair them all
 - **Prayer breaks:** at each prayer time watching stops for 30 minutes behind a friendly prayer screen, with a warning 5 minutes before.
 - **Parent controls:** 4-digit PIN guards Settings, all apps, extra time, limits and layout options.
 - **Screensaver:** full-screen shuffled quotes, a new one every 5 seconds.
-- **Companion app:** add, delete, rename and play the TV's videos from a parent's phone (see above).
+- **Companion app:** see and control watching time, and add, delete, rename and play the TV's videos, from a parent's phone (see above).
 
 ## Configuration
 Location, prayer area, limits and the video folder live in `app/src/main/java/com/zulfakar/kidshome/Config.kt`.

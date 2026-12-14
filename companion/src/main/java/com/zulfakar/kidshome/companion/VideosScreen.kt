@@ -33,6 +33,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,7 +53,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +93,10 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TvVideo?>(null) }
     var deleting by remember { mutableStateOf<TvVideo?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Waktu, 1 = Video
+    var time by remember { mutableStateOf<TvScreenTime?>(null) }
+    var timeProblem by remember { mutableStateOf<String?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val uploads by Uploads.items.collectAsState()
     val finished by Uploads.finished.collectAsState()
 
@@ -135,6 +146,40 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
 
     LaunchedEffect(tv, finished) { reload() }
 
+    suspend fun loadTime() {
+        try {
+            time = api.screenTime()
+            timeProblem = null
+        } catch (e: TvException) {
+            if (e.status == 401) unpaired = true else timeProblem = e.message
+        } catch (e: IOException) {
+            timeProblem = "TV tidak terjangkau. Pastikan TV menyala dan HP di Wi-Fi yang sama."
+        }
+    }
+
+    /** Sends a screen-time change and shows the TV's new state right away. */
+    fun timeAction(okMessage: String, block: suspend () -> TvScreenTime) = scope.launch {
+        try {
+            time = block()
+            timeProblem = null
+            toast(okMessage)
+        } catch (e: TvException) {
+            if (e.status == 401) unpaired = true else toast(e.message ?: "Gagal")
+        } catch (e: IOException) {
+            toast("TV tidak terjangkau")
+        }
+    }
+
+    // Live view of the TV's timer while the app is on screen.
+    LaunchedEffect(tv) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                loadTime()
+                delay(5_000)
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val files = uris.mapNotNull { uri ->
@@ -161,23 +206,39 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg),
                 title = {
                     Column {
-                        Text("Video anak", fontWeight = FontWeight.Bold, color = Ink)
-                        Text("📺 ${tv.name}", fontSize = 13.sp, color = InkSoft)
+                        Text(if (tab == 0) "Waktu nonton" else "Video anak", fontWeight = FontWeight.Bold, color = Ink)
+                        val t = time
+                        val left = when {
+                            t == null -> ""
+                            t.prayerBreak != null -> " · 🕌 istirahat sholat"
+                            t.timeUp -> " · ⛔ waktu habis"
+                            else -> " · ⏳ sisa ${TvApi.formatShort(t.remainingMs)}"
+                        }
+                        Text("📺 ${tv.name}$left", fontSize = 13.sp, color = InkSoft)
                     }
                 },
                 actions = {
                     Box {
                         TextButton(onClick = { menuOpen = true }) { Text("⋮", fontSize = 22.sp, color = Ink) }
                         DropdownMenu(menuOpen, { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text("Muat ulang") }, onClick = { menuOpen = false; scope.launch { reload() } })
+                            DropdownMenuItem(text = { Text("Muat ulang") }, onClick = { menuOpen = false; scope.launch { reload(); loadTime() } })
                             DropdownMenuItem(text = { Text("Ganti / putuskan TV") }, onClick = { menuOpen = false; onForget() })
                         }
                     }
                 },
             )
         },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                val colors = NavigationBarItemDefaults.colors(indicatorColor = Color(0xFFEDE7F6))
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, colors = colors,
+                    icon = { Text("⏳", fontSize = 20.sp) }, label = { Text("Waktu") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, colors = colors,
+                    icon = { Text("🎬", fontSize = 20.sp) }, label = { Text("Video") })
+            }
+        },
         floatingActionButton = {
-            if (videos != null && info?.canWrite != false) {
+            if (tab == 1 && videos != null && info?.canWrite != false) {
                 ExtendedFloatingActionButton(
                     onClick = { picker.launch(arrayOf("video/*")) },
                     containerColor = Pink, contentColor = Color.White,
@@ -187,6 +248,23 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
             }
         },
     ) { pad ->
+        if (tab == 0) {
+            var refreshing by remember { mutableStateOf(false) }
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { scope.launch { refreshing = true; loadTime(); refreshing = false } },
+                modifier = Modifier.padding(pad),
+            ) {
+                TimeContent(
+                    st = time, problem = timeProblem,
+                    onAddTime = { m -> timeAction("Ditambah $m menit") { api.addTime(m) } },
+                    onSetLimit = { m -> timeAction("Batas harian: ${TvApi.formatMinutes(m * 60_000L)}") { api.setLimit(m) } },
+                    onStop = { timeAction("TV dihentikan ⏹") { api.stopNow() } },
+                    onSkipPrayer = { timeAction("Boleh nonton lagi") { api.skipPrayer() } },
+                )
+            }
+            return@Scaffold
+        }
         PullToRefreshBox(isRefreshing = loading, onRefresh = { scope.launch { reload() } }, modifier = Modifier.padding(pad)) {
             LazyColumn(
                 Modifier.fillMaxSize(),

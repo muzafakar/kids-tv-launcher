@@ -183,6 +183,12 @@ fun ParentScreen(
 
     fun touch() { ScreenTime.unlockParent(ctx); ScreenTime.refresh(ctx) }
 
+    // Pick up changes made from the companion app while this screen is open.
+    LaunchedEffect(state) {
+        limit = ScreenTime.dailyLimitMin(ctx)
+        bonus = ScreenTime.bonusMinToday(ctx)
+    }
+
     // Re-lock after the session times out.
     LaunchedEffect(Unit) {
         ScreenTime.refresh(ctx)

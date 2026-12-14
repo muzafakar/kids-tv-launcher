@@ -48,6 +48,29 @@ data class TvVideo(
     val progress: Float, val watched: Boolean,
 )
 
+/** Today's watching time on the TV. Times of day are "HH:mm". */
+data class TvScreenTime(
+    val usedMs: Long, val budgetMs: Long, val remainingMs: Long,
+    val limitMin: Int, val bonusMin: Int, val minLimitMin: Int, val maxLimitMin: Int, val stepMin: Int,
+    val timeUp: Boolean, val hasUsagePermission: Boolean,
+    val prayerBreak: String?, val prayerBreakEndsAt: String?,
+    val nextPrayer: String?, val nextPrayerAt: String?,
+) {
+    companion object {
+        fun parse(o: JSONObject): TvScreenTime {
+            val pb = o.optJSONObject("prayerBreak")
+            val np = o.optJSONObject("nextPrayer")
+            return TvScreenTime(
+                o.optLong("usedMs"), o.optLong("budgetMs"), o.optLong("remainingMs"),
+                o.optInt("limitMin"), o.optInt("bonusMin"), o.optInt("minLimitMin", 15), o.optInt("maxLimitMin", 360),
+                o.optInt("stepMin", 15), o.optBoolean("timeUp"), o.optBoolean("hasUsagePermission", true),
+                pb?.optString("name"), pb?.optString("endsAt")?.take(5),
+                np?.optString("name"), np?.optString("at")?.take(5),
+            )
+        }
+    }
+}
+
 /** An error the TV answered with (message is in Indonesian, ready to show). */
 class TvException(val status: Int, message: String) : IOException(message)
 
@@ -123,7 +146,28 @@ class TvApi(private val host: String, private val port: Int, private val token: 
     suspend fun play(id: String) = call("/api/play", "POST", mapOf("id" to id))
     suspend fun unpair() = call("/api/unpair", "POST")
 
+    suspend fun screenTime() = TvScreenTime.parse(call("/api/screentime"))
+    suspend fun setLimit(min: Int) = TvScreenTime.parse(call("/api/screentime/limit", "POST", mapOf("min" to min.toString())))
+    suspend fun addTime(min: Int) = TvScreenTime.parse(call("/api/screentime/bonus", "POST", mapOf("min" to min.toString())))
+    suspend fun stopNow() = TvScreenTime.parse(call("/api/screentime/stop", "POST"))
+    suspend fun skipPrayer() = TvScreenTime.parse(call("/api/screentime/skip-prayer", "POST"))
+
     companion object {
+        /** "1 jam 20 menit", "20 menit", "kurang dari 1 menit". */
+        fun formatMinutes(ms: Long): String {
+            val m = (ms.coerceAtLeast(0) / 60_000).toInt()
+            if (m == 0) return "kurang dari 1 menit"
+            val h = m / 60; val r = m % 60
+            return listOfNotNull(h.takeIf { it > 0 }?.let { "$it jam" }, r.takeIf { it > 0 }?.let { "$it menit" }).joinToString(" ")
+        }
+
+        /** Short form for the top bar: "1 j 20 m", "45 m". */
+        fun formatShort(ms: Long): String {
+            val m = (ms.coerceAtLeast(0) / 60_000).toInt()
+            val h = m / 60; val r = m % 60
+            return if (h > 0) "$h j $r m" else "$r m"
+        }
+
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
         /** Reads a JSON answer, turning the TV's {"error": "..."} into a [TvException]. */

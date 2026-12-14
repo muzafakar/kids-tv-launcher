@@ -14,21 +14,107 @@ A clean, ad-free home screen for Android TV sticks (built and tested on a Mi TV 
 ## Configuration
 Location, prayer area, limits and the video folder live in `app/src/main/java/com/zulfakar/kidshome/Config.kt`.
 
-## Build and install
+## Device setup (Mi TV Stick, Android 10)
+
+These steps were used on a Xiaomi Mi TV Stick (MiTV-AESP0). Package names can differ on other models: list what is installed first with `adb shell pm list packages`.
+
+System apps are removed with `pm uninstall -k --user 0`. This hides the app for the main user without touching the system partition, so no root is needed and every step can be undone (see [Undo](#undo)). A factory reset also brings everything back.
+
+### 1. Connect over adb
+On the TV: Settings → Device Preferences → About → press OK on **Build** 7 times, then turn on **USB debugging** / **Network debugging** in Developer options.
+
+```bash
+adb connect <tv-ip>:5555
+```
+
+On macOS 15+, if `adb connect` fails with "No route to host", allow your terminal under System Settings → Privacy & Security → **Local Network**, then run `adb kill-server` and connect again.
+
+### 2. Remove streaming apps you don't want
+```bash
+for p in com.netflix.ninja com.amazon.amazonvideo.livingroom com.google.android.videos \
+         com.google.android.music com.google.android.youtube.tvmusic \
+         com.google.android.play.games com.mitv.videoplayer; do
+  adb shell pm uninstall -k --user 0 $p
+done
+```
+Keep `com.google.android.youtube.tv` if you want YouTube. Apps you installed yourself are removed with a plain `adb uninstall <package>`.
+
+### 3. Remove Xiaomi ads, PatchWall feeds and telemetry
+```bash
+for p in com.mitv.tvhome.michannel com.mitv.tvhome.mitvplus com.miui.tv.analytics \
+         com.xiaomi.statistic com.xm.webcontent com.mitv.download.service \
+         com.xiaomo.tv.milegal com.xiaomi.android.tvsetup.partnercustomizer \
+         android.autoinstalls.config.xioami.mibox3; do
+  adb shell pm uninstall -k --user 0 $p
+done
+```
+The last two packages push partner apps (Netflix, Prime Video…) and reinstall them after updates.
+
+### 4. Remove Google extras and unused Android apps
+```bash
+for p in com.google.android.feedback com.google.android.tv.bugreportsender \
+         com.google.android.backdrop com.android.printspooler; do
+  adb shell pm uninstall -k --user 0 $p
+done
+adb shell pm disable-user --user 0 com.android.camera2
+adb shell pm disable-user --user 0 com.android.gallery3d
+```
+Camera and Gallery came back after a reboot when uninstalled, so they are disabled instead. `backdrop` is the photo screensaver; the Kids Home quote screensaver replaces it.
+
+**Keep these:** Play Store (`com.android.vending`, to install YouTube Kids), Google services, voice search (`com.google.android.katniss`), Chromecast, the Mi Bluetooth/remote service, Xiaomi system services and the system updater. Removing them can break the remote, casting or updates.
+
+### 5. Build and install Kids Home
 ```bash
 ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-One-time permissions (the screen-time enforcer needs them):
+One-time permissions (the screen-time enforcer and the video grid need them):
 ```bash
 adb shell appops set com.zulfakar.kidshome GET_USAGE_STATS allow
 adb shell appops set com.zulfakar.kidshome SYSTEM_ALERT_WINDOW allow
 adb shell dumpsys deviceidle whitelist +com.zulfakar.kidshome
+adb shell pm grant com.zulfakar.kidshome android.permission.READ_EXTERNAL_STORAGE
 ```
 
-To make it the only home screen, remove or disable the stock launcher, then press Home.
-Forgot the PIN? `adb shell pm clear com.zulfakar.kidshome` resets the PIN and settings.
+### 6. Remove the stock launcher
+Do this **only after** Kids Home is installed, so the TV always has a home screen. Android won't let a third-party launcher replace the system one, so the stock launchers have to go:
+```bash
+for p in com.google.android.tvlauncher com.google.android.tvrecommendations com.mitv.tvhome.atv; do
+  adb shell pm uninstall -k --user 0 $p
+done
+adb shell cmd package set-home-activity com.zulfakar.kidshome/.MainActivity
+adb shell input keyevent HOME
+```
+Check that Kids Home is now the home screen:
+```bash
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+```
+Reboot once (`adb reboot`) and confirm Kids Home comes back on its own.
+
+### 7. Recommended apps
+- [VLC for Android](https://www.videolan.org/vlc/download-android.html) — plays the local videos (`armeabi-v7a` build for the Mi TV Stick).
+- [Material Files](https://github.com/zhanghai/MaterialFiles) — ad-free file manager; also acts as the system file picker, which Android TV lacks.
+- YouTube Kids from the Play Store.
+
+Put kids' videos in `/sdcard/Movies`:
+```bash
+adb push my-video.mp4 /sdcard/Movies/
+```
+
+### Undo
+Bring back any removed system app, e.g. the stock launcher:
+```bash
+adb shell cmd package install-existing com.google.android.tvlauncher
+```
+Re-enable a disabled app:
+```bash
+adb shell pm enable com.android.camera2
+```
+Forgot the parent PIN? This resets the PIN and settings:
+```bash
+adb shell pm clear com.zulfakar.kidshome
+```
 
 ## Notes
 - The release build is signed with the debug key, for sideloading only.

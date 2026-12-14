@@ -2,6 +2,25 @@
 
 A clean, ad-free home screen for Android TV sticks (built and tested on a Mi TV Stick, Android 10), written in Kotlin with Jetpack Compose for TV.
 
+## Download
+
+[![Build APK](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml/badge.svg)](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml)
+
+**[⬇️ Download the latest Kids Home APK](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk)** · [all releases](https://github.com/muzafakar/kids-tv-launcher/releases)
+
+### Install on an Android TV (no computer needed)
+1. On the TV, install **Downloader** (by AFTVnews) from the Play Store.
+2. Open Downloader and type this address, then press Go:
+   `https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk`
+3. When asked, allow Downloader to install unknown apps, then press **Install**.
+4. Press **Home** on the remote and pick **Kids Home** if the TV asks which home screen to use.
+5. Open 🔒 **Orang tua** to create your parent PIN.
+
+To update later, repeat steps 2–3: the new version installs over the old one and keeps your PIN and settings.
+
+> **Good to know:** weather, prayer times, quotes, the video grid and the screensaver work right after installing.
+> The **screen-time limit and prayer breaks** need the *usage access* permission, which Android TV has no settings screen for, and on most TVs the stock launcher has to be removed before Kids Home can be the home screen. Both need a computer once: see [Device setup](#device-setup-mi-tv-stick-android-10).
+
 ## Screenshots
 
 ![Home screen: clock, weather, prayer times, video grid with watch progress, and a quote](docs/screenshots/home.png)
@@ -73,7 +92,13 @@ Camera and Gallery came back after a reboot when uninstalled, so they are disabl
 
 **Keep these:** Play Store (`com.android.vending`, to install YouTube Kids), Google services, voice search (`com.google.android.katniss`), Chromecast, the Mi Bluetooth/remote service, Xiaomi system services and the system updater. Removing them can break the remote, casting or updates.
 
-### 5. Build and install Kids Home
+### 5. Install Kids Home
+Download the APK and install it:
+```bash
+curl -L -o kids-home.apk https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk
+adb install -r kids-home.apk
+```
+Or build it yourself:
 ```bash
 ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
@@ -126,6 +151,15 @@ Forgot the parent PIN? This resets the PIN and settings:
 adb shell pm clear com.zulfakar.kidshome
 ```
 
+## Releases
+GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs the unit tests and builds the APK on every push and pull request; the APK is attached to each run as an artifact.
+To publish a new version for download, push a version tag:
+```bash
+git tag v1.1.0 && git push origin v1.1.0
+```
+The workflow then creates a GitHub Release with `kids-home.apk`.
+
+Release APKs are signed with the project's release key, stored as encrypted repository secrets (`KIDSHOME_KEYSTORE_BASE64`, `KIDSHOME_KEYSTORE_PASSWORD`, `KIDSHOME_KEY_ALIAS`, `KIDSHOME_KEY_PASSWORD`). Local builds use the same key if `~/.android/kidshome-release/keystore.properties` exists, otherwise the debug key. `versionCode` is the git commit count and `versionName` comes from the latest tag.
+
 ## Notes
-- The release build is signed with the debug key, for sideloading only.
 - Videos play in [VLC for Android](https://www.videolan.org/vlc/download-android.html).

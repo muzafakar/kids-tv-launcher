@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Kids Home"
 include(":app")
+include(":companion")
  

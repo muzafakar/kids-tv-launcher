@@ -45,7 +45,7 @@ jobs:
           KIDSHOME_KEYSTORE_PASSWORD: ${{ secrets.KIDSHOME_KEYSTORE_PASSWORD }}
           KIDSHOME_KEY_ALIAS: ${{ secrets.KIDSHOME_KEY_ALIAS }}
           KIDSHOME_KEY_PASSWORD: ${{ secrets.KIDSHOME_KEY_PASSWORD }}
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :companion:assembleRelease --no-configuration-cache
 
       - name: Name the APK
         run: |
@@ -53,17 +53,19 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/kids-home-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk dist/kids-home.apk
+          cp companion/build/outputs/apk/release/companion-release.apk "dist/kids-home-companion-$VERSION.apk"
+          cp companion/build/outputs/apk/release/companion-release.apk dist/kids-home-companion.apk
           ls -la dist
 
       - uses: actions/upload-artifact@v7
         with:
-          name: kids-home-apk
-          path: dist/kids-home-*.apk
+          name: kids-home-apks
+          path: dist/*.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/kids-home.apk dist/kids-home-*.apk \
+          gh release create "$GITHUB_REF_NAME" dist/*.apk \
             --title "Kids Home $GITHUB_REF_NAME" --generate-notes

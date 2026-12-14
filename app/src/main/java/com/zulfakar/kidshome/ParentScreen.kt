@@ -170,6 +170,7 @@ fun PinScreen(mode: PinMode, onSuccess: () -> Unit, onCancel: () -> Unit) {
 fun ParentScreen(
     onAllApps: () -> Unit,
     onManagePins: () -> Unit,
+    onCompanion: () -> Unit,
     onSettings: () -> Unit,
     onChangePin: () -> Unit,
     onExit: () -> Unit,
@@ -265,10 +266,11 @@ fun ParentScreen(
             }
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("📌  Aplikasi anak") { touch(); onManagePins() }
-            PillButton("▦  Semua aplikasi") { touch(); onAllApps() }
-            PillButton("⚙  Setelan Android") { touch(); onSettings() }
+            PillButton("📱  HP orang tua") { touch(); onCompanion() }
+            PillButton("▦  Semua app") { touch(); onAllApps() }
+            PillButton("⚙  Setelan") { touch(); onSettings() }
             PillButton("🔑  Ganti PIN") { touch(); onChangePin() }
             PillButton("✓  Selesai") { onExit() }
         }

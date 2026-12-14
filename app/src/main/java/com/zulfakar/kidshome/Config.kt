@@ -33,6 +33,10 @@ object Config {
     // Videos shown on the home screen (relative to /sdcard), played with VLC.
     const val VIDEO_FOLDER = "Movies"
     const val MAX_VIDEOS = 40
+    /** Companion phone app: HTTP port and LAN service type. */
+    const val COMPANION_PORT = 8765
+    const val COMPANION_SERVICE_TYPE = "_kidshome._tcp"
+
     const val VIDEO_PLAYER_PKG = "org.videolan.vlc"
 
     const val SCREENSAVER_QUOTE_MS = 5_000L

@@ -6,7 +6,7 @@ A clean, ad-free home screen for Android TV sticks (built and tested on a Mi TV 
 
 [![Build APK](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml/badge.svg)](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml)
 
-**[⬇️ Download the latest Kids Home APK](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk)** · [all releases](https://github.com/muzafakar/kids-tv-launcher/releases)
+**[⬇️ Download the latest Kids Home APK](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk)** (for the TV) · **[📱 Kids Home Companion](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk)** (for the parent's Android phone) · [all releases](https://github.com/muzafakar/kids-tv-launcher/releases)
 
 ### Install on an Android TV (no computer needed)
 1. On the TV, install **Downloader** (by AFTVnews) from the Play Store.
@@ -31,6 +31,27 @@ To update later, repeat steps 2–3: the new version installs over the old one a
 
 <sub>Video thumbnails are blurred in the screenshot.</sub>
 
+## Companion app (HP orang tua)
+Manage the kids' videos on the TV from an Android phone on the **same home Wi-Fi**. No cloud, no account: the phone talks straight to the TV.
+
+<img src="docs/screenshots/companion.png" alt="Companion app: storage, uploads and the TV's video list" width="300" align="right">
+
+- **Add videos:** pick one or more videos on the phone; they upload to the TV's `Movies` folder in the background with a progress notification. Videos that won't fit are refused up front (the TV keeps 300 MB free).
+- **See storage left** on the TV.
+- **Rename**, **delete** and **reset watch progress** of any video.
+- **Play on TV:** starts the video in VLC on the TV (not during a prayer break or when the day's time is used up).
+- The TV's video grid updates by itself after every change.
+
+**Pairing**
+1. Install [`kids-home-companion.apk`](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk) on the phone (Android 8 or newer).
+2. On the TV open 🔒 **Orang tua** → 📱 **HP orang tua**. A 6-digit code appears.
+3. Open the app on the phone, pick the TV from the list (or type its IP address), and enter the code.
+
+The TV page lists paired phones and has **Putuskan semua HP** to unpair them all. On the phone, ⋮ → *Ganti / putuskan TV* unpairs just that phone.
+
+> The connection is plain HTTP on your home network, protected by the pairing token but not encrypted. Fine at home; don't pair over public Wi-Fi.
+<br clear="right">
+
 ## Features
 - **Home screen:** clock and greeting, weather card (Open-Meteo), prayer-time strip (myQuran / Kemenag, Aladhan fallback), rotating bilingual quotes.
 - **Pinned apps:** parents choose which apps show as big tiles; the apps row can be hidden.
@@ -39,6 +60,7 @@ To update later, repeat steps 2–3: the new version installs over the old one a
 - **Prayer breaks:** at each prayer time watching stops for 30 minutes behind a friendly prayer screen, with a warning 5 minutes before.
 - **Parent controls:** 4-digit PIN guards Settings, all apps, extra time, limits and layout options.
 - **Screensaver:** full-screen shuffled quotes, a new one every 5 seconds.
+- **Companion app:** add, delete, rename and play the TV's videos from a parent's phone (see above).
 
 ## Configuration
 Location, prayer area, limits and the video folder live in `app/src/main/java/com/zulfakar/kidshome/Config.kt`.
@@ -110,7 +132,9 @@ adb shell appops set com.zulfakar.kidshome GET_USAGE_STATS allow
 adb shell appops set com.zulfakar.kidshome SYSTEM_ALERT_WINDOW allow
 adb shell dumpsys deviceidle whitelist +com.zulfakar.kidshome
 adb shell pm grant com.zulfakar.kidshome android.permission.READ_EXTERNAL_STORAGE
+adb shell pm grant com.zulfakar.kidshome android.permission.WRITE_EXTERNAL_STORAGE
 ```
+(The write permission lets the companion app add and delete videos; Kids Home also asks for it on first start.)
 
 ### 6. Remove the stock launcher
 Do this **only after** Kids Home is installed, so the TV always has a home screen. Android won't let a third-party launcher replace the system one, so the stock launchers have to go:
@@ -157,7 +181,7 @@ To publish a new version for download, push a version tag:
 ```bash
 git tag v1.1.0 && git push origin v1.1.0
 ```
-The workflow then creates a GitHub Release with `kids-home.apk`.
+The workflow then creates a GitHub Release with `kids-home.apk` (TV) and `kids-home-companion.apk` (phone).
 
 Release APKs are signed with the project's release key, stored as encrypted repository secrets (`KIDSHOME_KEYSTORE_BASE64`, `KIDSHOME_KEYSTORE_PASSWORD`, `KIDSHOME_KEY_ALIAS`, `KIDSHOME_KEY_PASSWORD`). Local builds use the same key if `~/.android/kidshome-release/keystore.properties` exists, otherwise the debug key. `versionCode` is the git commit count and `versionName` comes from the latest tag.
 

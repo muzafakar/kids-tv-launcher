@@ -10,6 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Bumped on every Home press / service kick so the UI returns to the kids' screen. */
@@ -17,6 +19,10 @@ class MainActivity : ComponentActivity() {
 
     /** The video VLC is playing for us, so its result can be saved and the next one found. */
     private var playingPath: String? = null
+
+    /** A video the companion app asked to play; started once we're back in front. */
+    private var pendingPlayPath: String? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val vlcPlayer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
@@ -42,9 +48,13 @@ class MainActivity : ComponentActivity() {
         ScreenTimeService.start(this)
         VideoProgress.load(this)
         // Needed to list videos in /sdcard/Movies (asked once; a parent can also grant it over adb).
-        if (!VideoRepo.hasPermission(this)) {
-            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 1)
+        // WRITE lets the companion app add, rename and delete videos.
+        if (!VideoRepo.hasPermission(this) || !VideoRepo.canWrite(this)) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 1,
+            )
         }
+        pendingPlayPath = intent?.getStringExtra(EXTRA_PLAY_PATH)
         setContent {
             HomeScreen(
                 homeSignal = homeSignal.intValue,
@@ -60,6 +70,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         homeSignal.intValue++
+        intent.getStringExtra(EXTRA_PLAY_PATH)?.let { pendingPlayPath = it }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Start after any VLC result from the video that was closed has been handled.
+        val path = pendingPlayPath ?: return
+        pendingPlayPath = null
+        main.postDelayed({
+            lifecycleScope.launch {
+                val video = VideoRepo.load(this@MainActivity).firstOrNull { it.path == path }
+                if (video != null) playVideo(video)
+            }
+        }, 400)
     }
 
     /**
@@ -107,6 +131,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_PLAY_PATH = "com.zulfakar.kidshome.PLAY_PATH"
         private const val TAG = "KidsHome"
         private const val END_TOLERANCE_MS = 2_000L
     }

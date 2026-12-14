@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -31,19 +33,27 @@ data class VideoItem(
 
 /** Videos from [Config.VIDEO_FOLDER] (subfolders included), newest first. */
 object VideoRepo {
-    private val EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ts", "mpg", "mpeg", "wmv", "flv")
+    private val EXTENSIONS = VideoPaths.EXTENSIONS
 
-    private var lastSignature: String? = null
-    private var lastItems: List<VideoItem> = emptyList()
+    @Volatile private var lastSignature: String? = null
+    @Volatile private var lastItems: List<VideoItem> = emptyList()
+    private val loadLock = Mutex()
+
+    /** Bumped when the companion app adds, deletes or renames a video, so the home grid reloads. */
+    val changed = MutableStateFlow(0)
+
+    @Suppress("DEPRECATION")
+    fun root(): File = File(Environment.getExternalStorageDirectory(), Config.VIDEO_FOLDER)
 
     fun hasPermission(ctx: Context) =
         ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
             PackageManager.PERMISSION_GRANTED
 
-    suspend fun load(ctx: Context): List<VideoItem> = withContext(Dispatchers.IO) {
-        if (!hasPermission(ctx)) return@withContext emptyList()
-        @Suppress("DEPRECATION")
-        val dir = File(Environment.getExternalStorageDirectory(), Config.VIDEO_FOLDER)
+    suspend fun load(ctx: Context): List<VideoItem> = withContext(Dispatchers.IO) { loadLock.withLock { loadLocked(ctx) } }
+
+    private suspend fun loadLocked(ctx: Context): List<VideoItem> {
+        if (!hasPermission(ctx)) return emptyList()
+        val dir = root()
         val files = dir.walkTopDown()
             .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in EXTENSIONS }
             .sortedByDescending { it.lastModified() }
@@ -51,7 +61,7 @@ object VideoRepo {
             .toList()
         // Skip the media scan when nothing in the folder changed since last time.
         val signature = files.joinToString("|") { "${it.path}:${it.lastModified()}:${it.length()}" }
-        if (signature == lastSignature) return@withContext lastItems
+        if (signature == lastSignature) return lastItems
 
         val uris = scan(ctx, files.map { it.absolutePath })
         val items = files.mapNotNull { f ->
@@ -60,7 +70,50 @@ object VideoRepo {
         }
         lastSignature = signature
         lastItems = items
-        items
+        return items
+    }
+
+    fun canWrite(ctx: Context) =
+        ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /** Deletes [file] plus its media-index row, thumbnail and saved progress. */
+    fun delete(ctx: Context, file: File): Boolean {
+        Thumbnails.forget(ctx, file)
+        if (!file.delete()) return false
+        forgetInMediaStore(ctx, file)
+        VideoProgress.remove(ctx, file.absolutePath)
+        changed.value++
+        return true
+    }
+
+    /** Renames [file] to [newName] in the same folder; keeps its saved progress. Returns the new file. */
+    fun rename(ctx: Context, file: File, newName: String): File? {
+        val target = File(file.parentFile, newName)
+        if (target.exists()) return null
+        Thumbnails.forget(ctx, file)
+        if (!file.renameTo(target)) return null
+        forgetInMediaStore(ctx, file)
+        VideoProgress.move(ctx, file.absolutePath, target.absolutePath)
+        MediaScannerConnection.scanFile(ctx, arrayOf(target.absolutePath), null, null)
+        changed.value++
+        return target
+    }
+
+    /** A new file finished uploading. */
+    fun added(ctx: Context, file: File) {
+        MediaScannerConnection.scanFile(ctx, arrayOf(file.absolutePath), null, null)
+        changed.value++
+    }
+
+    private fun forgetInMediaStore(ctx: Context, file: File) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            ctx.contentResolver.delete(
+                MediaStore.Files.getContentUri("external"),
+                "${MediaStore.MediaColumns.DATA}=?", arrayOf(file.absolutePath),
+            )
+        }
     }
 
     /** Asks the media scanner to index the files (adb-pushed files often aren't) and returns their content URIs. */
@@ -143,11 +196,20 @@ object Thumbnails {
 
     fun cached(video: VideoItem): Bitmap? = cache.get(video.path)
 
+    private fun diskFile(ctx: Context, file: File) =
+        File(File(ctx.cacheDir, "thumbs").apply { mkdirs() },
+            "${(file.path + file.lastModified() + file.length()).hashCode().toUInt()}.jpg")
+
+    /** Drops the cached thumbnail of a file that is about to be deleted or renamed. */
+    fun forget(ctx: Context, file: File) {
+        cache.remove(file.absolutePath)
+        runCatching { diskFile(ctx, file).delete() }
+    }
+
     suspend fun load(ctx: Context, video: VideoItem): Bitmap? = withContext(Dispatchers.IO) {
         cache.get(video.path)?.let { return@withContext it }
         val file = File(video.path)
-        val diskFile = File(File(ctx.cacheDir, "thumbs").apply { mkdirs() },
-            "${(video.path + file.lastModified() + file.length()).hashCode().toUInt()}.jpg")
+        val diskFile = diskFile(ctx, file)
         val bmp = (if (diskFile.exists()) BitmapFactory.decodeFile(diskFile.path) else null)
             ?: runCatching { ctx.contentResolver.loadThumbnail(video.uri, Size(320, 180), null) }.getOrNull()
             ?: grabFrame(video)?.also { b ->
@@ -239,6 +301,19 @@ object VideoProgress {
     /** Played to the end: mark watched, next time starts from the beginning. */
     fun recordFinished(ctx: Context, path: String, durationMs: Long) =
         save(ctx, path, WatchProgress(0, durationMs, true))
+
+    /** Clears a video's progress and "watched" badge. */
+    fun remove(ctx: Context, path: String) {
+        prefs(ctx).edit().remove(path).apply()
+        _all.value = _all.value - path
+    }
+
+    /** Keeps progress when a video's file is renamed. */
+    fun move(ctx: Context, from: String, to: String) {
+        val p = _all.value[from] ?: return
+        remove(ctx, from)
+        save(ctx, to, p)
+    }
 
     private fun save(ctx: Context, path: String, p: WatchProgress) {
         prefs(ctx).edit().putString(path, "${p.positionMs},${p.durationMs},${if (p.watched) 1 else 0}").apply()

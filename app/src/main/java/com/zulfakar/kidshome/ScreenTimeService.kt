@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 class ScreenTimeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var lastKickAt = 0L
+    private var server: CompanionServer? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -54,12 +55,18 @@ class ScreenTimeService : Service() {
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
         )
         main.post(tick)
+        // LAN API for the companion phone app (manage videos from a parent's phone).
+        server = CompanionServer(this).takeIf { it.startSafely() }
+        if (server != null) CompanionPairing.advertise(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
         main.removeCallbacks(tick)
+        CompanionPairing.stopAdvertising(this)
+        runCatching { server?.stop() }
+        server = null
         super.onDestroy()
     }
 

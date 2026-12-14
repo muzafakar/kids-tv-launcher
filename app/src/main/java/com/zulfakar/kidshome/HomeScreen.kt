@@ -78,7 +78,7 @@ private val BgBottom = Color(0xFFE3F2FD)
 private val Zone: ZoneId = ZoneId.of(Config.TIMEZONE)
 private val Indo = Locale.forLanguageTag("id-ID")
 
-private enum class Screen { Home, Pin, CreatePin, Parent, AllApps, ManagePins }
+private enum class Screen { Home, Pin, CreatePin, Parent, AllApps, ManagePins, Companion }
 
 @Composable
 fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoItem) -> Unit, onOpenSettings: () -> Unit) {
@@ -102,13 +102,14 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
         resumes++
         ScreenTime.refresh(ctx)
         ScreenTimeService.start(ctx)
-        if (screen in setOf(Screen.Parent, Screen.AllApps, Screen.ManagePins) && !ScreenTime.isParentUnlocked(ctx)) goHome()
+        if (screen in setOf(Screen.Parent, Screen.AllApps, Screen.ManagePins, Screen.Companion) && !ScreenTime.isParentUnlocked(ctx)) goHome()
         onPauseOrDispose { }
     }
     // Pressing Home (or being sent here by the time limit) always lands on the kids' screen.
     LaunchedEffect(homeSignal) { if (homeSignal > 0 && screen != Screen.Home) goHome() }
     // Videos in the Movies folder: reload on every return home, and every minute (cheap when unchanged).
-    LaunchedEffect(resumes) {
+    val videosChanged by VideoRepo.changed.collectAsState()
+    LaunchedEffect(resumes, videosChanged) {
         while (true) {
             videos = VideoRepo.load(ctx)
             delay(60_000)
@@ -119,7 +120,7 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
 
     BackHandler(enabled = true) {
         when (screen) {
-            Screen.AllApps, Screen.ManagePins -> screen = Screen.Parent
+            Screen.AllApps, Screen.ManagePins, Screen.Companion -> screen = Screen.Parent
             Screen.Pin, Screen.Parent -> goHome()
             Screen.CreatePin -> if (ScreenTime.isParentUnlocked(ctx)) screen = Screen.Parent else goHome()
             Screen.Home -> Unit
@@ -153,11 +154,13 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
             Screen.Parent -> ParentScreen(
                 onAllApps = { screen = Screen.AllApps },
                 onManagePins = { screen = Screen.ManagePins },
+                onCompanion = { screen = Screen.Companion },
                 onSettings = onOpenSettings,
                 onChangePin = { screen = Screen.CreatePin },
                 onExit = { goHome() },
             )
             Screen.AllApps -> AllAppsScreen(onLaunch = { onLaunch(it); goHome() })
+            Screen.Companion -> CompanionScreen(onDone = { screen = Screen.Parent })
             Screen.ManagePins -> PinManagerScreen(onDone = { kidApps = Apps.kidApps(ctx); screen = Screen.Parent })
             Screen.Home -> if (time?.prayerBreak != null) {
                 PrayerBreakScreen(time!!, now.toLocalDateTime()) { openParent() }

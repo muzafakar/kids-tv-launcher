@@ -2,15 +2,14 @@ package com.zulfakar.kidshome
 
 /** Everything you might want to tweak lives here. */
 object Config {
-    // Aikmel, Lombok Timur (Open-Meteo geocoding).
+    // Starting place until the TV finds its own location (Settings → Location must be on and the
+    // location permission granted). Weather and prayer times then follow the TV; the clock follows
+    // the TV's own time zone setting.
     const val PLACE_NAME = "Aikmel"
     const val LATITUDE = -8.5678
     const val LONGITUDE = 116.5305
-    const val TIMEZONE = "Asia/Makassar"
-
-    // Prayer times: myQuran city id for Kab. Lombok Timur (search: api.myquran.com/v2/sholat/kota/cari/<name>).
+    // myQuran (Kemenag) city id for Kab. Lombok Timur (search: api.myquran.com/v2/sholat/kota/cari/<name>).
     const val MYQURAN_CITY_ID = "1805"
-    const val PRAYER_AREA = "Lombok Timur"
 
     const val WEATHER_REFRESH_MS = 30L * 60 * 1000
     const val WEATHER_RETRY_MS = 5L * 60 * 1000

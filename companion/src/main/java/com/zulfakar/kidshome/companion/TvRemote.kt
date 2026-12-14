@@ -106,7 +106,8 @@ class TvRemote(private val ctx: Context, private val tv: SavedTv) {
 
     private fun readSession(input: InputStream) {
         while (true) {
-            val msg = Proto.read(readFrame(input))
+            val frame = readFrame(input)
+            val msg = Proto.read(frame)
             when {
                 msg.has(1) -> { // remote_configure
                     val supported = Proto.read(msg.bytes(1)).int(1)
@@ -137,17 +138,22 @@ class TvRemote(private val ctx: Context, private val tv: SavedTv) {
                         value = field?.string(2) ?: "",
                         label = field?.string(6) ?: "",
                     )
+                    synchronized(typeLock) { wanted = null; inFlightAt = 0 } // a new box: start from its text
                 }
                 msg.has(22) -> { // ime show request
                     val st = Proto.read(msg.bytes(22)).let { if (it.has(2)) Proto.read(it.bytes(2)) else null }
                     val old = textField.value
-                    textField.value = TextField(old?.imeCounter ?: 0, st?.int(1) ?: old?.fieldCounter ?: 0,
-                        st?.string(2) ?: old?.value ?: "", st?.string(6) ?: old?.label ?: "")
+                    textField.value = TextField(old?.imeCounter ?: 0, st?.int(1)?.takeIf { it != 0 } ?: old?.fieldCounter ?: 0,
+                        st?.string(2) ?: old?.value ?: "", st?.string(6)?.ifBlank { null } ?: old?.label ?: "")
+                    onTvText()
                 }
-                msg.has(21) -> { // ime batch edit from the TV: keep counters in step
+                msg.has(21) -> { // ime batch edit from the TV: only fills counters the focus message lacked
                     val b = Proto.read(msg.bytes(21))
                     val old = textField.value
-                    if (old != null) textField.value = old.copy(imeCounter = b.int(1), fieldCounter = b.int(2))
+                    if (old != null) textField.value = old.copy(
+                        imeCounter = old.imeCounter.takeIf { it != 0 } ?: b.int(1),
+                        fieldCounter = old.fieldCounter.takeIf { it != 0 } ?: b.int(2),
+                    )
                 }
             }
         }
@@ -156,12 +162,45 @@ class TvRemote(private val ctx: Context, private val tv: SavedTv) {
     /** Sends one key press. */
     fun key(code: Int) = send(Proto.Writer().message(10, Proto.Writer().int(1, code).int(2, DIRECTION_SHORT)))
 
-    /** Replaces the text in the TV's focused text box. */
-    fun typeText(text: String) {
-        val f = textField.value ?: return
-        val obj = Proto.Writer().int(1, text.length).int(2, text.length).string(3, text)
-        val edit = Proto.Writer().int(1, 1).message(2, obj)
-        send(Proto.Writer().message(21, Proto.Writer().int(1, f.imeCounter).int(2, f.fieldCounter).message(3, edit)))
+    // Typing: the TV bumps the text box's counter after every edit and ignores edits that carry an
+    // older one, so edits go one at a time: send, wait for the TV to echo its new text, send the rest.
+    private val typeLock = Any()
+    private var wanted: String? = null
+    private var inFlightAt = 0L
+
+    /** Makes the TV's focused text box read [text]. */
+    fun setText(text: String) {
+        synchronized(typeLock) { wanted = text }
+        pump()
+    }
+
+    private fun pump() {
+        synchronized(typeLock) {
+            val target = wanted ?: return
+            val f = textField.value ?: return
+            if (inFlightAt != 0L && System.currentTimeMillis() - inFlightAt < 1_500) return
+            val cur = f.value
+            if (cur == target) { inFlightAt = 0; return }
+            val same = cur.commonPrefixWith(target).length
+            if (cur.length > same) {
+                repeat(cur.length - same) { key(KEY_DEL) }
+            } else {
+                val add = target.substring(same)
+                // start/end are the inserted text's length: the cursor ends up after it.
+                val obj = Proto.Writer().int(1, add.length).int(2, add.length).string(3, add)
+                val edit = Proto.Writer().int(1, 1).message(2, obj)
+                send(Proto.Writer().message(21, Proto.Writer().int(1, f.imeCounter).int(2, f.fieldCounter).message(3, edit)))
+            }
+            inFlightAt = System.currentTimeMillis()
+        }
+        // If the TV never answers, try again.
+        scope.launch { delay(1_600); pump() }
+    }
+
+    /** The TV reported its text box: the last edit landed, send what's still missing. */
+    private fun onTvText() {
+        synchronized(typeLock) { inFlightAt = 0 }
+        pump()
     }
 
     private fun send(w: Proto.Writer) {
@@ -294,6 +333,7 @@ class TvRemote(private val ctx: Context, private val tv: SavedTv) {
         const val KEY_VOL_UP = 24
         const val KEY_VOL_DOWN = 25
         const val KEY_ENTER = 66
+        const val KEY_DEL = 67
         const val KEY_PLAY_PAUSE = 85
         const val KEY_REWIND = 89
         const val KEY_FAST_FORWARD = 90

@@ -1,6 +1,10 @@
 package com.zulfakar.kidshome.companion
 
-import android.view.HapticFeedbackConstants
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -143,10 +146,10 @@ fun RemoteContent(tv: SavedTv, toast: (String) -> Unit) {
         }
 
         VolumeCard(volume, enabled, onDown = { remote.key(TvRemote.KEY_VOL_DOWN) }, onUp = { remote.key(TvRemote.KEY_VOL_UP) })
-        TypeCard(field, enabled, onSend = { text, enter ->
-            remote.typeText(text)
-            if (enter) scope.launch { delay(250); remote.key(TvRemote.KEY_ENTER) }
-        })
+        TypeCard(field, enabled,
+            onEdit = { _, new -> remote.setText(new) },
+            onEnter = { remote.key(TvRemote.KEY_ENTER) },
+        )
         Spacer(Modifier.height(8.dp))
     }
 
@@ -213,7 +216,7 @@ private fun Modifier.pressable(enabled: Boolean, repeat: Boolean, onPress: () ->
             detectTapGestures(onPress = {
                 haptic(); onPress()
                 var job: Job? = null
-                if (repeat) job = launch { delay(400); while (true) { onPress(); delay(120) } }
+                if (repeat) job = launch { delay(400); while (true) { haptic(); onPress(); delay(120) } }
                 tryAwaitRelease()
                 job?.cancel()
             })
@@ -222,8 +225,7 @@ private fun Modifier.pressable(enabled: Boolean, repeat: Boolean, onPress: () ->
 
 @Composable
 private fun DPad(enabled: Boolean, onKey: (Int) -> Unit) {
-    val view = LocalView.current
-    val haptic = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); Unit }
+    val haptic = rememberTick()
     val alpha = if (enabled) 1f else 0.4f
     Box(Modifier.size(290.dp).clip(CircleShape).background(Color.White).border(10.dp, PadRing, CircleShape)) {
         @Composable
@@ -246,10 +248,10 @@ private fun DPad(enabled: Boolean, onKey: (Int) -> Unit) {
 
 @Composable
 private fun RemoteButton(icon: String, label: String, enabled: Boolean, modifier: Modifier, repeat: Boolean = false, onPress: () -> Unit) {
-    val view = LocalView.current
+    val haptic = rememberTick()
     Column(
         modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
-            .pressable(enabled, repeat, onPress) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+            .pressable(enabled, repeat, onPress, haptic)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -260,8 +262,7 @@ private fun RemoteButton(icon: String, label: String, enabled: Boolean, modifier
 
 @Composable
 private fun VolumeCard(v: TvRemote.Volume?, enabled: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
-    val view = LocalView.current
-    val haptic = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); Unit }
+    val haptic = rememberTick()
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(PadRing).pressable(enabled, true, onDown, haptic),
@@ -290,24 +291,56 @@ private fun VolumeCard(v: TvRemote.Volume?, enabled: Boolean, onDown: () -> Unit
 }
 
 @Composable
-private fun TypeCard(field: TvRemote.TextField?, enabled: Boolean, onSend: (String, Boolean) -> Unit) {
-    var text by remember(field?.fieldCounter) { mutableStateOf(field?.value ?: "") }
+private fun TypeCard(field: TvRemote.TextField?, enabled: Boolean, onEdit: (String, String) -> Unit, onEnter: () -> Unit) {
+    val haptic = rememberTick()
+    // Mirrors the TV's text box: starts from what the TV has, then every change is sent as a diff.
+    val boxKey = field?.let { it.imeCounter to it.label }
+    var text by remember(boxKey) { mutableStateOf(field?.value ?: "") }
     val ready = enabled && field != null
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("⌨  Ketik di TV", fontWeight = FontWeight.SemiBold, color = Ink)
             OutlinedTextField(
-                text, { text = it; if (ready) onSend(it, false) }, singleLine = true, enabled = ready,
+                text, { if (ready) { onEdit(text, it); text = it } }, singleLine = true, enabled = ready,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(if (ready) (field?.label?.ifBlank { null } ?: "Ketik di sini…") else "Pilih kotak pencarian di TV dulu") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSend(text, true) }),
+                keyboardActions = KeyboardActions(onSearch = { haptic(); onEnter() }),
             )
             Row {
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { onSend(text, true) }, enabled = ready,
+                Button(onClick = { haptic(); onEnter() }, enabled = ready,
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Kirim ⏎") }
             }
         }
+    }
+}
+
+/**
+ * A short vibration for each remote press. Uses the vibrator directly, so it works even when the
+ * phone's own "touch vibration" setting is off (the standard touch feedback follows that setting).
+ */
+@Composable
+private fun rememberTick(): () -> Unit {
+    val ctx = LocalContext.current
+    return remember(ctx) {
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+            ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        // A firm 25 ms pulse: the predefined "tick" is too faint at low touch-vibration levels.
+        val pulse = if (vibrator?.hasAmplitudeControl() == true) VibrationEffect.createOneShot(25, 200)
+        else VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE)
+        // Sonification usage, so the phone's low "touch" vibration level doesn't mute it.
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val vibrate: () -> Unit = {
+            runCatching { vibrator?.vibrate(pulse, attrs) }
+        }
+        vibrate
     }
 }

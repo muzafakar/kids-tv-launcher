@@ -67,6 +67,7 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 - **⏪ ⏯ ⏩** for VLC, YouTube and other players.
 - **Volume − / +**. On an HDMI stick the volume goes to the TV set, so no level is shown.
 - **⌨ Ketik di TV:** when a search box is selected on the TV, type on the phone's keyboard instead of the on-screen one.
+- Every button gives a short vibration when pressed.
 - It uses Android TV's built-in remote service (the same one the Google TV phone app uses), so it reacts like a real remote and doesn't need Kids Home or adb. First use: press **Tampilkan kode di TV**, then type the 6-character code the TV shows. The TV's certificate is remembered, so the phone only talks to that TV.
 - Time limits and prayer breaks still apply: apps opened with the remote get closed when watching isn't allowed.
 
@@ -84,6 +85,7 @@ The TV page lists paired phones and has **Putuskan semua HP** to unpair them all
 
 ## Features
 - **Home screen:** clock and greeting, weather card (Open-Meteo), prayer-time strip (myQuran / Kemenag, Aladhan fallback), rotating bilingual quotes.
+- **Location:** weather and prayer times follow where the TV is. Kids Home asks for location permission and uses Android's Wi-Fi location (checked at most every 6 hours). Prayer times use the official Kemenag schedule of the matching regency, or Aladhan's Kemenag method at the exact spot if there's no match. If the TV can't find itself (common on sticks: Google may not know your Wi-Fi), pick the place in 🔒 Orang tua → **📍 Pilih lokasi**: type a village or town and choose it from the list. The clock and prayer times follow the TV's own time zone.
 - **Pinned apps:** parents choose which apps show as big tiles; the apps row can be hidden.
 - **Local videos:** videos in `/sdcard/Movies` appear as a thumbnail grid and play in VLC, with resume, watch progress, a "watched" badge and optional autoplay of the next video.
 - **Screen time:** daily budget (default 2 h), 5-minute warning, friendly lock screen when time is up.
@@ -93,7 +95,7 @@ The TV page lists paired phones and has **Putuskan semua HP** to unpair them all
 - **Companion app:** see and control watching time, and add, delete, rename and play the TV's videos, from a parent's phone (see above).
 
 ## Configuration
-Location, prayer area, limits and the video folder live in `app/src/main/java/com/zulfakar/kidshome/Config.kt`.
+Limits, the video folder and the fallback location (used until the TV finds or is given one) live in `app/src/main/java/com/zulfakar/kidshome/Config.kt`.
 
 ## Device setup (Mi TV Stick, Android 10)
 
@@ -163,6 +165,7 @@ adb shell appops set com.zulfakar.kidshome SYSTEM_ALERT_WINDOW allow
 adb shell dumpsys deviceidle whitelist +com.zulfakar.kidshome
 adb shell pm grant com.zulfakar.kidshome android.permission.READ_EXTERNAL_STORAGE
 adb shell pm grant com.zulfakar.kidshome android.permission.WRITE_EXTERNAL_STORAGE
+adb shell pm grant com.zulfakar.kidshome android.permission.ACCESS_COARSE_LOCATION
 ```
 (The write permission lets the companion app add and delete videos; Kids Home also asks for it on first start.)
 

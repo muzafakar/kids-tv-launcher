@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,8 +43,8 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 
-private val Accent = Color(0xFFB8A9E8)
-private val Danger = Color(0xFFD1495B)
+internal val Accent = Color(0xFFB8A9E8)
+internal val Danger = Color(0xFFD1495B)
 
 @Composable
 internal fun PillButton(
@@ -172,6 +174,7 @@ fun ParentScreen(
     onManagePins: () -> Unit,
     onCompanion: () -> Unit,
     onSettings: () -> Unit,
+    onPickPlace: () -> Unit,
     onChangePin: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -198,9 +201,13 @@ fun ParentScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 36.dp)) {
-        Text("Orang tua · Parent controls", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 22.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Orang tua · Parent controls", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            PillButton("✓  Selesai") { onExit() }
+        }
+        Spacer(Modifier.height(4.dp))
         val s = state
         if (s != null) {
             Text(
@@ -223,7 +230,7 @@ fun ParentScreen(
                 color = Danger, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp),
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
 
         Text("Batas harian", color = InkSoft, fontSize = 18.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -238,7 +245,7 @@ fun ParentScreen(
                 ScreenTime.setDailyLimitMin(ctx, limit); touch()
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
 
         Text("Tambah waktu hari ini" + if (bonus > 0) " (sudah +${bonus} menit)" else "", color = InkSoft, fontSize = 18.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -248,7 +255,7 @@ fun ParentScreen(
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
 
         var showApps by remember { mutableStateOf(HomeLayout.showApps(ctx)) }
         var autoplay by remember { mutableStateOf(HomeLayout.autoplay(ctx)) }
@@ -271,6 +278,8 @@ fun ParentScreen(
                 touch()
             }
         }
+        Spacer(Modifier.height(10.dp))
+        LocationRow(touch = { touch() }, onSettings = onSettings, onPick = onPickPlace)
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("📌  Aplikasi anak") { touch(); onManagePins() }
@@ -278,8 +287,57 @@ fun ParentScreen(
             PillButton("▦  Semua app") { touch(); onAllApps() }
             PillButton("⚙  Setelan") { touch(); onSettings() }
             PillButton("🔑  Ganti PIN") { touch(); onChangePin() }
-            PillButton("✓  Selesai") { onExit() }
         }
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/** Where weather and prayer times come from, and a way to look again. */
+@Composable
+private fun LocationRow(touch: () -> Unit, onSettings: () -> Unit, onPick: () -> Unit) {
+    val ctx = LocalContext.current
+    val place by PlaceRepo.place.collectAsState()
+    val here = place ?: PlaceRepo.current(ctx)
+    var status by remember { mutableStateOf(PlaceRepo.quickStatus(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Text("Lokasi (cuaca & jadwal sholat)", color = InkSoft, fontSize = 18.sp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            "📍 ${here.name}" + (here.regency?.let { " · $it" } ?: "") +
+                when { here.detected -> " (otomatis)"; here.manual -> " (dipilih)"; else -> " (bawaan)" },
+            color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        )
+        PillButton("📍  Pilih lokasi") { touch(); onPick() }
+        PillButton(if (busy) "Mencari…" else "⟳  Lokasi TV") {
+            if (busy) return@PillButton
+            touch()
+            if (!PlaceRepo.hasPermission(ctx)) {
+                (ctx as? android.app.Activity)?.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+                return@PillButton
+            }
+            busy = true
+            scope.launch {
+                PlaceRepo.refresh(ctx, force = true)
+                status = PlaceRepo.status.value
+                busy = false
+            }
+        }
+        val hint = when (status) {
+            LocationStatus.NoPermission -> "Izin lokasi belum diberikan"
+            LocationStatus.LocationOff -> "Lokasi TV mati"
+            LocationStatus.NotFound -> "Lokasi TV belum ditemukan, coba lagi nanti"
+            else -> null
+        }
+        if (hint != null) Text("⚠ $hint", color = Danger, fontSize = 15.sp, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        if (status == LocationStatus.LocationOff) {
+            PillButton("Buka setelan Lokasi") {
+                touch() // Settings stays open only during a parent session
+                runCatching {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure { onSettings() }
+            }
+        }
+    }
 }

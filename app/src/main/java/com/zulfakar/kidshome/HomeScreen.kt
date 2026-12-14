@@ -75,10 +75,10 @@ internal val InkSoft = Color(0xFF7A7192)
 internal val Card = Color(0xFFFFFFFF)
 private val BgTop = Color(0xFFFFF1E6)
 private val BgBottom = Color(0xFFE3F2FD)
-private val Zone: ZoneId = ZoneId.of(Config.TIMEZONE)
+private val Zone: ZoneId get() = ZoneId.systemDefault()
 private val Indo = Locale.forLanguageTag("id-ID")
 
-private enum class Screen { Home, Pin, CreatePin, Parent, AllApps, ManagePins, Companion }
+private enum class Screen { Home, Pin, CreatePin, Parent, AllApps, ManagePins, Companion, PlacePicker }
 
 @Composable
 fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoItem) -> Unit, onOpenSettings: () -> Unit) {
@@ -102,7 +102,7 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
         resumes++
         ScreenTime.refresh(ctx)
         ScreenTimeService.start(ctx)
-        if (screen in setOf(Screen.Parent, Screen.AllApps, Screen.ManagePins, Screen.Companion) && !ScreenTime.isParentUnlocked(ctx)) goHome()
+        if (screen in setOf(Screen.Parent, Screen.AllApps, Screen.ManagePins, Screen.Companion, Screen.PlacePicker) && !ScreenTime.isParentUnlocked(ctx)) goHome()
         onPauseOrDispose { }
     }
     // Pressing Home (or being sent here by the time limit) always lands on the kids' screen.
@@ -120,7 +120,7 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
 
     BackHandler(enabled = true) {
         when (screen) {
-            Screen.AllApps, Screen.ManagePins, Screen.Companion -> screen = Screen.Parent
+            Screen.AllApps, Screen.ManagePins, Screen.Companion, Screen.PlacePicker -> screen = Screen.Parent
             Screen.Pin, Screen.Parent -> goHome()
             Screen.CreatePin -> if (ScreenTime.isParentUnlocked(ctx)) screen = Screen.Parent else goHome()
             Screen.Home -> Unit
@@ -156,11 +156,13 @@ fun HomeScreen(homeSignal: Int, onLaunch: (Intent) -> Unit, onPlayVideo: (VideoI
                 onManagePins = { screen = Screen.ManagePins },
                 onCompanion = { screen = Screen.Companion },
                 onSettings = onOpenSettings,
+                onPickPlace = { screen = Screen.PlacePicker },
                 onChangePin = { screen = Screen.CreatePin },
                 onExit = { goHome() },
             )
             Screen.AllApps -> AllAppsScreen(onLaunch = { onLaunch(it); goHome() })
             Screen.Companion -> CompanionScreen(onDone = { screen = Screen.Parent })
+            Screen.PlacePicker -> PlacePickerScreen(onDone = { screen = Screen.Parent })
             Screen.ManagePins -> PinManagerScreen(onDone = { kidApps = Apps.kidApps(ctx); screen = Screen.Parent })
             Screen.Home -> if (time?.prayerBreak != null) {
                 PrayerBreakScreen(time!!, now.toLocalDateTime()) { openParent() }
@@ -329,7 +331,10 @@ private fun ClockBlock(now: ZonedDateTime, time: ScreenTimeState?, modifier: Mod
 @Composable
 private fun WeatherCard() {
     val ctx = LocalContext.current
-    val weather by produceState(WeatherRepo.cached(ctx)) {
+    val place by PlaceRepo.place.collectAsState()
+    val here = place ?: PlaceRepo.current(ctx)
+    val weather by produceState(WeatherRepo.cached(ctx), here.key) {
+        value = WeatherRepo.cached(ctx)
         while (true) {
             val fresh = WeatherRepo.fetch(ctx)
             if (fresh != null) value = fresh
@@ -360,7 +365,7 @@ private fun WeatherCard() {
                 "↑${w.maxC}°  ↓${w.minC}°  ☂ ${w.rainChance}%",
                 color = InkSoft, fontSize = 15.sp,
             )
-            Text("📍 ${Config.PLACE_NAME}", color = InkSoft, fontSize = 13.sp)
+            Text("📍 ${here.name}", color = InkSoft, fontSize = 13.sp, maxLines = 1)
         }
     }
 }
@@ -372,14 +377,19 @@ private val PrayerNow = Color(0xFFFFE08A)
 private fun PrayerStrip(now: LocalDateTime) {
     val ctx = LocalContext.current
     val date = now.toLocalDate()
+    val place by PlaceRepo.place.collectAsState()
+    val here = place ?: PlaceRepo.current(ctx)
+    val area = (here.regency ?: here.name).removePrefix("Kab. ").removePrefix("Kota ")
     // Today's and tomorrow's schedules (tomorrow is needed for the countdown to Subuh after Isya).
-    val schedule by produceState(PrayerRepo.cached(ctx, date), date) {
+    val schedule by produceState(PrayerRepo.cached(ctx, date), date, here.key) {
+        value = PrayerRepo.cached(ctx, date)
         while (value == null) {
             value = PrayerRepo.ensure(ctx, date)
             if (value == null) delay(Config.PRAYER_RETRY_MS)
         }
     }
-    val tomorrow by produceState(PrayerRepo.cached(ctx, date.plusDays(1)), date) {
+    val tomorrow by produceState(PrayerRepo.cached(ctx, date.plusDays(1)), date, here.key) {
+        value = PrayerRepo.cached(ctx, date.plusDays(1))
         while (value == null) {
             value = PrayerRepo.ensure(ctx, date.plusDays(1))
             if (value == null) delay(Config.PRAYER_RETRY_MS)
@@ -410,10 +420,10 @@ private fun PrayerStrip(now: LocalDateTime) {
                 val mins = Duration.between(now, nextAt).toMinutes() + 1
                 val left = if (mins >= 60) "${mins / 60} jam ${mins % 60} menit" else "$mins menit"
                 Text("${name(next)} $left lagi", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Jadwal sholat ${Config.PRAYER_AREA}", color = InkSoft, fontSize = 13.sp)
+                Text("Jadwal sholat $area", color = InkSoft, fontSize = 13.sp, maxLines = 1)
             } else {
                 Text("Jadwal sholat", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(Config.PRAYER_AREA, color = InkSoft, fontSize = 13.sp)
+                Text(area, color = InkSoft, fontSize = 13.sp, maxLines = 1)
             }
         }
         today.times.forEach { (p, time) ->

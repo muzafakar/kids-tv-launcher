@@ -110,7 +110,7 @@ class QuoteDreamService : DreamService() {
         val clock = TextClock(this).apply {
             format24Hour = "HH:mm"
             format12Hour = "HH:mm"
-            timeZone = Config.TIMEZONE
+            timeZone = null // follow the TV's time zone
             setTextColor(0x99FFFFFF.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
         }

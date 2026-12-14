@@ -100,7 +100,7 @@ class ScreenTimeService : Service() {
             return
         }
         val upcoming = s.upcomingPrayer
-        val minsToPrayer = upcoming?.let { java.time.Duration.between(java.time.LocalDateTime.now(java.time.ZoneId.of(Config.TIMEZONE)), it.second).toMinutes() + 1 }
+        val minsToPrayer = upcoming?.let { java.time.Duration.between(java.time.LocalDateTime.now(), it.second).toMinutes() + 1 }
         if (upcoming != null && minsToPrayer != null && minsToPrayer <= Config.PRAYER_WARN_MIN &&
             ScreenTime.firstTime(this, "prayer:${upcoming.second}:${upcoming.first.name}")
         ) {

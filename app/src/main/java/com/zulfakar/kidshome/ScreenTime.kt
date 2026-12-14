@@ -97,7 +97,7 @@ data class ScreenTimeState(
 
 object ScreenTime {
     private const val PREFS = "screentime"
-    private val zone: ZoneId = ZoneId.of(Config.TIMEZONE)
+    private val zone: ZoneId get() = ZoneId.systemDefault()
 
     /** Packages that never use up the budget. Settings is guarded by the PIN instead. */
     private val EXEMPT = setOf(

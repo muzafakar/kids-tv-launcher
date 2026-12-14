@@ -49,11 +49,16 @@ class MainActivity : ComponentActivity() {
         VideoProgress.load(this)
         // Needed to list videos in /sdcard/Movies (asked once; a parent can also grant it over adb).
         // WRITE lets the companion app add, rename and delete videos.
-        if (!VideoRepo.hasPermission(this) || !VideoRepo.canWrite(this)) {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 1,
-            )
+        // Location lets weather and prayer times follow where the TV is (Wi-Fi location; no GPS).
+        val wanted = buildList {
+            if (!VideoRepo.hasPermission(this@MainActivity) || !VideoRepo.canWrite(this@MainActivity)) {
+                add(android.Manifest.permission.READ_EXTERNAL_STORAGE); add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            if (!PlaceRepo.hasPermission(this@MainActivity) && !PlaceRepo.answered(this@MainActivity)) {
+                add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
         }
+        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), 1)
         pendingPlayPath = intent?.getStringExtra(EXTRA_PLAY_PATH)
         setContent {
             HomeScreen(
@@ -73,8 +78,18 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_PLAY_PATH)?.let { pendingPlayPath = it }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Only an actual answer counts (a dialog closed by something else returns no results).
+        val i = permissions.indexOf(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (i >= 0 && i < grantResults.size) PlaceRepo.setAnswered(this)
+        if (PlaceRepo.hasPermission(this)) lifecycleScope.launch { PlaceRepo.refresh(this@MainActivity, force = true) }
+    }
+
     override fun onResume() {
         super.onResume()
+        // Follow the TV if it moved (looks at most every few hours).
+        lifecycleScope.launch { PlaceRepo.refresh(this@MainActivity) }
         // Start after any VLC result from the video that was closed has been handled.
         val path = pendingPlayPath ?: return
         pendingPlayPath = null

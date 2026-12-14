@@ -49,13 +49,15 @@ object PrayerRepo {
 
     /** Stored format: {"2026-11-29": {"subuh": "04:22", ...}, ...} */
     fun cached(ctx: Context, date: LocalDate): PrayerSchedule? {
+        // A schedule for another place is useless after the TV moves.
+        if (prefs(ctx).getString("placeKey", null) != PlaceRepo.current(ctx).key) return null
         val raw = prefs(ctx).getString(key(YearMonth.from(date)), null) ?: return null
         val real = runCatching { parseDay(JSONObject(raw).getJSONObject(date.toString()), date) }.getOrNull()
         return Config.TEST_PRAYER_OFFSET_MIN?.let { real?.withTestDzuhur(it) } ?: real
     }
 
     // Test hook, see Config.TEST_PRAYER_OFFSET_MIN.
-    private val testBase = java.time.LocalTime.now(java.time.ZoneId.of(Config.TIMEZONE)).withSecond(0).withNano(0)
+    private val testBase = java.time.LocalTime.now().withSecond(0).withNano(0)
     private fun PrayerSchedule.withTestDzuhur(offsetMin: Int) =
         copy(times = times + (Prayer.Dzuhur to testBase.plusMinutes(offsetMin.toLong())))
 
@@ -63,20 +65,23 @@ object PrayerRepo {
     suspend fun ensure(ctx: Context, date: LocalDate): PrayerSchedule? {
         cached(ctx, date)?.let { return it }
         val month = YearMonth.from(date)
+        val place = PlaceRepo.current(ctx)
         val days = withContext(Dispatchers.IO) {
-            runCatching { fetchMyQuran(month) }.getOrNull()
-                ?: runCatching { fetchAladhan(month) }.getOrNull()
+            place.myQuranId?.let { id -> runCatching { fetchMyQuran(id, month) }.getOrNull() }
+                ?: runCatching { fetchAladhan(place, month) }.getOrNull()
         } ?: return null
+        val samePlace = prefs(ctx).getString("placeKey", null) == place.key
         prefs(ctx).edit().apply {
-            // Keep only this month and the one before, so the cache stays small.
-            prefs(ctx).all.keys.filter { it != key(month) && it != key(month.minusMonths(1)) }.forEach { remove(it) }
+            // Keep only this month and the one before (and nothing from another place).
+            prefs(ctx).all.keys.filter { !samePlace || (it != key(month) && it != key(month.minusMonths(1))) }.forEach { remove(it) }
             putString(key(month), days.toString())
+            putString("placeKey", place.key)
         }.apply()
         return cached(ctx, date)
     }
 
-    private fun fetchMyQuran(month: YearMonth): JSONObject? {
-        val url = "https://api.myquran.com/v2/sholat/jadwal/${Config.MYQURAN_CITY_ID}/${month.year}/${month.monthValue}"
+    private fun fetchMyQuran(cityId: String, month: YearMonth): JSONObject? {
+        val url = "https://api.myquran.com/v2/sholat/jadwal/$cityId/${month.year}/${month.monthValue}"
         val body = JSONObject(httpGet(url) ?: return null)
         if (!body.optBoolean("status")) return null
         val jadwal = body.getJSONObject("data").getJSONArray("jadwal")
@@ -90,11 +95,11 @@ object PrayerRepo {
         return out.takeIf { it.length() > 0 }
     }
 
-    private fun fetchAladhan(month: YearMonth): JSONObject? {
+    private fun fetchAladhan(place: Place, month: YearMonth): JSONObject? {
         // tune = Imsak,Fajr,Sunrise,Dhuhr,Asr,Maghrib,Sunset,Isha,Midnight: +2 min ihtiyat like Kemenag.
         val url = "https://api.aladhan.com/v1/calendar/${month.year}/${month.monthValue}" +
-            "?latitude=${Config.LATITUDE}&longitude=${Config.LONGITUDE}&method=20&school=0" +
-            "&tune=0,2,0,2,2,2,0,2,0&timezonestring=${Config.TIMEZONE.replace("/", "%2F")}"
+            "?latitude=${place.lat}&longitude=${place.lon}&method=20&school=0" +
+            "&tune=0,2,0,2,2,2,0,2,0&timezonestring=${java.time.ZoneId.systemDefault().id.replace("/", "%2F")}"
         val data = JSONObject(httpGet(url) ?: return null).getJSONArray("data")
         val out = JSONObject()
         for (i in 0 until data.length()) {

@@ -46,19 +46,23 @@ object WeatherRepo {
     private const val PREFS = "weather"
     private const val KEY = "last"
 
-    private val url = "https://api.open-meteo.com/v1/forecast" +
-        "?latitude=${Config.LATITUDE}&longitude=${Config.LONGITUDE}" +
+    private fun url(p: Place) = "https://api.open-meteo.com/v1/forecast" +
+        "?latitude=${p.lat}&longitude=${p.lon}" +
         "&current=temperature_2m,weather_code,is_day" +
         "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-        "&timezone=${Config.TIMEZONE.replace("/", "%2F")}&forecast_days=1"
+        "&timezone=${java.time.ZoneId.systemDefault().id.replace("/", "%2F")}&forecast_days=1"
 
-    fun cached(ctx: Context): Weather? =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-            ?.let { runCatching { parse(JSONObject(it), 0L) }.getOrNull() }
+    /** The last weather for the current place (none after the TV moves). */
+    fun cached(ctx: Context): Weather? {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("placeKey", null) != PlaceRepo.current(ctx).key) return null
+        return prefs.getString(KEY, null)?.let { runCatching { parse(JSONObject(it), 0L) }.getOrNull() }
+    }
 
     suspend fun fetch(ctx: Context): Weather? = withContext(Dispatchers.IO) {
+        val place = PlaceRepo.current(ctx)
         runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(url(place)).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
             }
@@ -69,7 +73,7 @@ object WeatherRepo {
                 val json = JSONObject(body).put("_fetchedAt", now)
                 val w = parse(json, now)
                 ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putString(KEY, json.toString()).apply()
+                    .putString(KEY, json.toString()).putString("placeKey", place.key).apply()
                 w
             } finally {
                 conn.disconnect()

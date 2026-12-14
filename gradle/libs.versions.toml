@@ -8,6 +8,7 @@ composeBom = "2026.02.01"
 tvMaterial = "1.0.1"
 junit = "4.13.2"
 nanohttpd = "2.3.1"
+youtubedl = "0.18.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -20,6 +21,8 @@ androidx-tv-material = { group = "androidx.tv", name = "tv-material", version.re
 
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+youtubedl-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedl" }
+youtubedl-ffmpeg = { group = "io.github.junkfood02.youtubedl-android", name = "ffmpeg", version.ref = "youtubedl" }
 nanohttpd = { group = "org.nanohttpd", name = "nanohttpd", version.ref = "nanohttpd" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 

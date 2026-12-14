@@ -93,7 +93,9 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TvVideo?>(null) }
     var deleting by remember { mutableStateOf<TvVideo?>(null) }
-    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Waktu, 1 = Video
+    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Waktu, 1 = Video, 2 = Unduh
+    val incomingTab by Incoming.tab.collectAsState()
+    LaunchedEffect(incomingTab) { incomingTab?.let { tab = it; Incoming.tab.value = null } }
     var time by remember { mutableStateOf<TvScreenTime?>(null) }
     var timeProblem by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -207,7 +209,7 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Bg),
                 title = {
                     Column {
-                        Text(if (tab == 0) "Waktu nonton" else "Video anak", fontWeight = FontWeight.Bold, color = Ink)
+                        Text(when (tab) { 0 -> "Waktu nonton"; 1 -> "Video anak"; else -> "Unduh video" }, fontWeight = FontWeight.Bold, color = Ink)
                         val t = time
                         val left = when {
                             t == null -> ""
@@ -223,6 +225,16 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                         TextButton(onClick = { menuOpen = true }) { Text("⋮", fontSize = 22.sp, color = Ink) }
                         DropdownMenu(menuOpen, { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Muat ulang") }, onClick = { menuOpen = false; scope.launch { reload(); loadTime() } })
+                            DropdownMenuItem(text = { Text("Perbarui mesin unduh") }, onClick = {
+                                menuOpen = false
+                                toast("Memperbarui mesin unduh…")
+                                scope.launch {
+                                    toast(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        if (Downloads.ready.value != true) "Mesin unduh belum siap"
+                                        else runCatching { Downloads.updateEngine(ctx) }.getOrElse { "Gagal memperbarui. Cek internet." }
+                                    })
+                                }
+                            })
                             DropdownMenuItem(text = { Text("Ganti / putuskan TV") }, onClick = { menuOpen = false; onForget() })
                         }
                     }
@@ -236,6 +248,8 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
                     icon = { Text("⏳", fontSize = 20.sp) }, label = { Text("Waktu") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, colors = colors,
                     icon = { Text("🎬", fontSize = 20.sp) }, label = { Text("Video") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, colors = colors,
+                    icon = { Text("⬇", fontSize = 20.sp) }, label = { Text("Unduh") })
             }
         },
         floatingActionButton = {
@@ -249,6 +263,10 @@ fun VideosScreen(tv: SavedTv, onTvMoved: (SavedTv) -> Unit, onForget: () -> Unit
             }
         },
     ) { pad ->
+        if (tab == 2) {
+            Box(Modifier.padding(pad)) { DownloadContent(tvInfo = info, toast = { toast(it) }) }
+            return@Scaffold
+        }
         if (tab == 0) {
             var refreshing by remember { mutableStateOf(false) }
             PullToRefreshBox(

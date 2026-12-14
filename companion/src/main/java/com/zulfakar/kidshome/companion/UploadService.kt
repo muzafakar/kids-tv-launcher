@@ -32,6 +32,8 @@ enum class UploadStatus { Queued, Uploading, Done, Failed, Cancelled }
 data class UploadItem(
     val key: String, val uri: Uri, val name: String, val size: Long,
     val sent: Long = 0, val bytesPerSec: Long = 0, val status: UploadStatus = UploadStatus.Queued, val error: String? = null,
+    /** Set when this upload sends a video downloaded on the phone ([Downloads]). */
+    val downloadId: String? = null,
 ) {
     val fraction get() = if (size > 0) (sent.toFloat() / size).coerceIn(0f, 1f) else 0f
 }
@@ -59,6 +61,15 @@ object Uploads {
     fun enqueue(ctx: Context, files: List<Triple<Uri, String, Long>>) {
         _items.value = _items.value.filter { it.status == UploadStatus.Queued || it.status == UploadStatus.Uploading } +
             files.map { (uri, name, size) -> UploadItem(UUID.randomUUID().toString(), uri, name, size) }
+        ContextCompat.startForegroundService(ctx, Intent(ctx, UploadService::class.java))
+    }
+
+    /** Sends a video downloaded on the phone. */
+    fun enqueueDownload(ctx: Context, item: DlItem) {
+        val f = java.io.File(item.file ?: return)
+        if (!f.exists()) return
+        _items.value = _items.value.filter { it.status == UploadStatus.Queued || it.status == UploadStatus.Uploading } +
+            UploadItem(UUID.randomUUID().toString(), Uri.fromFile(f), item.tvFileName, f.length(), downloadId = item.id)
         ContextCompat.startForegroundService(ctx, Intent(ctx, UploadService::class.java))
     }
 
@@ -164,6 +175,7 @@ class UploadService : Service() {
             }
             TvApi.readJson(conn)
             Uploads.update(item.key) { it.copy(sent = item.size, status = UploadStatus.Done) }
+            item.downloadId?.let { Downloads.markSent(this, it) }
             Uploads.finished.value++
         } catch (e: Exception) {
             if (Uploads.isCancelled(item.key)) {

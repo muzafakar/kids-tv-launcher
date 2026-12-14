@@ -3,7 +3,9 @@ package com.zulfakar.kidshome.companion
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,10 +26,31 @@ val Pink = Color(0xFFFF5C8A)
 val Mint = Color(0xFF2E9E6A)
 val Bg = Color(0xFFFFF1E6)
 
+/** A link shared to the app ("Share → Kids Home Companion"), or a tab to open from a notification. */
+object Incoming {
+    val link = MutableStateFlow<String?>(null)
+    val tab = MutableStateFlow<Int?>(null)
+
+    fun handle(intent: Intent?) {
+        intent ?: return
+        if (intent.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            Regex("https?://\\S+").find(text)?.value?.let { link.value = it; tab.value = 2 }
+        }
+        intent.getIntExtra(MainActivity.EXTRA_TAB, -1).takeIf { it >= 0 }?.let { tab.value = it }
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Incoming.handle(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) Incoming.handle(intent)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -57,5 +80,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
     }
 }

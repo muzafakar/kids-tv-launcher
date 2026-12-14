@@ -25,6 +25,19 @@ android {
         versionName = appVersionName
     }
 
+    // The download engine (Python + yt-dlp + ffmpeg) is native, so ship one APK per CPU type.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+    packaging {
+        jniLibs.useLegacyPackaging = true // the engine runs its binaries from the extracted lib folder
+    }
+
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {
@@ -42,6 +55,7 @@ android {
                 enable = true
             }
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            proguardFiles("proguard-rules.pro")
         }
     }
     compileOptions {
@@ -61,4 +75,17 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.youtubedl.library)
+    implementation(libs.youtubedl.ffmpeg)
+}
+
+// Distinct versionCodes per CPU type (arm64 above armv7), so each installs as an update.
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { out ->
+            val abi = out.filters.firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier
+            val offset = when (abi) { "arm64-v8a" -> 2; "armeabi-v7a" -> 1; else -> 0 }
+            out.versionCode.set(appVersionCode * 10 + offset)
+        }
+    }
 }

@@ -6,7 +6,7 @@ A clean, ad-free home screen for Android TV sticks (built and tested on a Mi TV 
 
 [![Build APK](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml/badge.svg)](https://github.com/muzafakar/kids-tv-launcher/actions/workflows/build.yml)
 
-**[⬇️ Download the latest Kids Home APK](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk)** (for the TV) · **[📱 Kids Home Companion](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk)** (for the parent's Android phone) · [all releases](https://github.com/muzafakar/kids-tv-launcher/releases)
+**[⬇️ Download the latest Kids Home APK](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home.apk)** (for the TV) · **[📱 Kids Home Companion](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk)** (for the parent's Android phone; [32-bit phones](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion-armeabi-v7a.apk)) · [all releases](https://github.com/muzafakar/kids-tv-launcher/releases)
 
 ### Install on an Android TV (no computer needed)
 1. On the TV, install **Downloader** (by AFTVnews) from the Play Store.
@@ -37,6 +37,7 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 <p align="right">
 <img src="docs/screenshots/companion-time.png" alt="Companion app: today's watching time and controls" width="260">
 <img src="docs/screenshots/companion.png" alt="Companion app: storage, uploads and the TV's video list" width="260">
+<img src="docs/screenshots/companion-download.png" alt="Companion app: downloading a Creative Commons video from a link" width="260">
 </p>
 
 **⏳ Waktu tab** (watching time, live while the app is open):
@@ -53,8 +54,17 @@ Manage the kids' watching time and videos on the TV from an Android phone on the
 - **Play on TV:** starts the video in VLC on the TV (not during a prayer break or when the day's time is used up).
 - The TV's video grid updates by itself after every change.
 
+**⬇ Unduh tab** (download videos on the phone, powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp), like [ytdlnis](https://github.com/deniscerri/ytdlnis)):
+- Paste a link (YouTube and [many other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)) and press **Cari**, or in the YouTube app or a browser tap **Share → Kids Home Companion**.
+- A confirm sheet shows the thumbnail, title and length. Pick **360p / 480p / 720p** (with estimated sizes; 480p is plenty for a 720p TV) and switch **Kirim ke TV otomatis** on or off. It remembers your last choice and warns when the TV may not have room.
+- Downloads run in the background with a notification (and a cancel button). Files are MP4 (H.264 + AAC), which the TV stick plays smoothly.
+- Every download is **kept on the phone** (in the app's own folder, removed if you uninstall the app), so you can **send it to the TV later**, play it on the phone, or delete it.
+- Sites change often, so the app updates yt-dlp by itself about once a week; ⋮ → **Perbarui mesin unduh** does it now, and a failed download offers "Perbarui mesin & coba lagi".
+
+> Only download videos you're allowed to keep (your own, or ones whose licence or owner allows it, e.g. Creative Commons). Downloading may be against a site's terms of service. DRM-protected videos can't be downloaded.
+
 **Pairing**
-1. Install [`kids-home-companion.apk`](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk) on the phone (Android 8 or newer).
+1. Install [`kids-home-companion.apk`](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion.apk) on the phone (Android 8 or newer, 64-bit ARM: almost every phone from the last several years). For older 32-bit phones use [`kids-home-companion-armeabi-v7a.apk`](https://github.com/muzafakar/kids-tv-launcher/releases/latest/download/kids-home-companion-armeabi-v7a.apk). The app is about 55 MB because it carries the download engine (Python, yt-dlp, ffmpeg).
 2. On the TV open 🔒 **Orang tua** → 📱 **HP orang tua**. A 6-digit code appears.
 3. Open the app on the phone, pick the TV from the list (or type its IP address), and enter the code.
 
@@ -192,9 +202,14 @@ To publish a new version for download, push a version tag:
 ```bash
 git tag v1.1.0 && git push origin v1.1.0
 ```
-The workflow then creates a GitHub Release with `kids-home.apk` (TV) and `kids-home-companion.apk` (phone).
+The workflow then creates a GitHub Release with `kids-home.apk` (TV), `kids-home-companion.apk` (phone, 64-bit ARM) and `kids-home-companion-armeabi-v7a.apk` (phone, 32-bit ARM).
 
 Release APKs are signed with the project's release key, stored as encrypted repository secrets (`KIDSHOME_KEYSTORE_BASE64`, `KIDSHOME_KEYSTORE_PASSWORD`, `KIDSHOME_KEY_ALIAS`, `KIDSHOME_KEY_PASSWORD`). Local builds use the same key if `~/.android/kidshome-release/keystore.properties` exists, otherwise the debug key. `versionCode` is the git commit count and `versionName` comes from the latest tag.
 
 ## Notes
 - Videos play in [VLC for Android](https://www.videolan.org/vlc/download-android.html).
+
+## License
+Kids Home is free software under the [GNU General Public License v3.0](LICENSE).
+
+The companion app's download feature uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) (GPL-3.0) with Python and [FFmpeg](https://ffmpeg.org), and was inspired by [ytdlnis](https://github.com/deniscerri/ytdlnis) (GPL-3.0).
